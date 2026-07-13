@@ -1,0 +1,36 @@
+[mutation]
+module_path = "src/shipping.py"
+timeout_seconds = 10
+basic_tests = ["tests/test_shipping_basic.py"]
+hardened_tests = [
+    "tests/test_shipping_basic.py",
+    "tests/test_shipping_risks.py",
+]
+
+[[mutation.scenarios]]
+key = "boundary"
+label = "FREE SHIPPING BOUNDARY"
+operator = "core/ReplaceComparisonOperator_GtE_Gt"
+occurrence = 0
+description = "replace '>=' with '>'"
+
+[[mutation.scenarios]]
+key = "priority"
+label = "PRIORITY ELIGIBILITY"
+operator = "core/ReplaceOrWithAnd"
+occurrence = 1
+description = "replace 'or' with 'and'"
+
+[[mutation.scenarios]]
+key = "confirmation"
+label = "ORDER CONFIRMATION"
+operator = "core/ReplaceAndWithOr"
+occurrence = 0
+description = "replace 'and' with 'or'"
+
+[[mutation.scenarios]]
+key = "validation"
+label = "INVALID INPUT GUARD"
+operator = "core/ReplaceOrWithAnd"
+occurrence = 0
+description = "replace validation 'or' with 'and'"

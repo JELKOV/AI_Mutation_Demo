@@ -1,0 +1,39 @@
+{
+  "name": "ai-mutation-demo-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:basic": "vitest run tests/shipping.basic.test.js",
+    "test:hardened": "vitest run tests/shipping.basic.test.js tests/shipping.risk.test.js",
+    "mutation:basic": "stryker run stryker.basic.config.mjs",
+    "mutation:hardened": "stryker run stryker.hardened.config.mjs",
+    "mutation:all": "npm run mutation:basic && npm run mutation:hardened"
+  },
+  "dependencies": {
+    "lucide-react": "1.24.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "@stryker-mutator/core": "9.6.1",
+    "@stryker-mutator/vitest-runner": "9.6.1",
+    "@vitejs/plugin-react": "4.4.1",
+    "eslint": "9.39.1",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-react-hooks": "7.0.1",
+    "eslint-plugin-react-refresh": "0.4.24",
+    "globals": "16.5.0",
+    "vite": "6.4.3",
+    "vitest": "3.2.7"
+  },
+  "overrides": {
+    "qs": "6.15.3"
+  }
+}
