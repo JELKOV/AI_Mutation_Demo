@@ -1,11 +1,70 @@
+[cosmic-ray]
+module-path = "src/shipping.py"
+timeout = 60.0
+excluded-modules = []
+test-command = "uv run python -m pytest tests -q -x"
+
+[cosmic-ray.distributor]
+name = "local"
+
 [mutation]
 module_path = "src/shipping.py"
 timeout_seconds = 10
-basic_tests = ["tests/test_shipping_basic.py"]
-hardened_tests = [
-    "tests/test_shipping_basic.py",
-    "tests/test_shipping_risks.py",
+default_stage = 1
+hardened_stage = 5
+
+[[mutation.stages]]
+id = 1
+key = "examples"
+label = "REPRESENTATIVE EXAMPLES"
+test_files = ["tests/test_shipping_01_examples.py"]
+expected_killed = 0
+
+[[mutation.stages]]
+id = 2
+key = "boundary"
+label = "BOUNDARY VALUE ANALYSIS"
+test_files = [
+    "tests/test_shipping_01_examples.py",
+    "tests/test_shipping_02_boundary.py",
 ]
+expected_killed = 1
+
+[[mutation.stages]]
+id = 3
+key = "priority-decision-table"
+label = "OR DECISION TABLE"
+test_files = [
+    "tests/test_shipping_01_examples.py",
+    "tests/test_shipping_02_boundary.py",
+    "tests/test_shipping_03_priority_decision_table.py",
+]
+expected_killed = 2
+
+[[mutation.stages]]
+id = 4
+key = "confirmation-state-table"
+label = "AND STATE TABLE"
+test_files = [
+    "tests/test_shipping_01_examples.py",
+    "tests/test_shipping_02_boundary.py",
+    "tests/test_shipping_03_priority_decision_table.py",
+    "tests/test_shipping_04_confirmation_state_table.py",
+]
+expected_killed = 3
+
+[[mutation.stages]]
+id = 5
+key = "input-contract"
+label = "INPUT CONTRACT"
+test_files = [
+    "tests/test_shipping_01_examples.py",
+    "tests/test_shipping_02_boundary.py",
+    "tests/test_shipping_03_priority_decision_table.py",
+    "tests/test_shipping_04_confirmation_state_table.py",
+    "tests/test_shipping_05_input_contract.py",
+]
+expected_killed = 4
 
 [[mutation.scenarios]]
 key = "boundary"
@@ -13,6 +72,7 @@ label = "FREE SHIPPING BOUNDARY"
 operator = "core/ReplaceComparisonOperator_GtE_Gt"
 occurrence = 0
 description = "replace '>=' with '>'"
+killed_from_stage = 2
 
 [[mutation.scenarios]]
 key = "priority"
@@ -20,6 +80,7 @@ label = "PRIORITY ELIGIBILITY"
 operator = "core/ReplaceOrWithAnd"
 occurrence = 1
 description = "replace 'or' with 'and'"
+killed_from_stage = 3
 
 [[mutation.scenarios]]
 key = "confirmation"
@@ -27,6 +88,7 @@ label = "ORDER CONFIRMATION"
 operator = "core/ReplaceAndWithOr"
 occurrence = 0
 description = "replace 'and' with 'or'"
+killed_from_stage = 4
 
 [[mutation.scenarios]]
 key = "validation"
@@ -34,3 +96,4 @@ label = "INVALID INPUT GUARD"
 operator = "core/ReplaceOrWithAnd"
 occurrence = 0
 description = "replace validation 'or' with 'and'"
+killed_from_stage = 5

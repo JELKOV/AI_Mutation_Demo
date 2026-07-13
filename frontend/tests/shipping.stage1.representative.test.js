@@ -7,7 +7,7 @@ import {
 } from "../src/domain/shipping.js";
 
 
-describe("basic happy-path tests", () => {
+describe("stage 1: representative examples", () => {
   it("accepts an order above the free-shipping threshold", () => {
     expect(qualifiesForFreeShipping(60_000)).toBe(true);
   });

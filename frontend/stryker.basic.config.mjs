@@ -1,8 +1,3 @@
-import shared from "./stryker.shared.config.mjs";
+import { createStageConfig } from "./stryker.stages.mjs";
 
-export default {
-  ...shared,
-  testFiles: ["tests/shipping.basic.test.js"],
-  htmlReporter: { fileName: "public/reports/stryker-basic.html" },
-  jsonReporter: { fileName: "public/reports/stryker-basic.json" },
-};
+export default createStageConfig(1, { reportName: "basic" });

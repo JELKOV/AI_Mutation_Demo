@@ -51,28 +51,59 @@ const summarizeReport = (report, suite) => {
   const killed = activeMutants.filter((mutant) => mutant.status === "Killed").length;
   const survived = activeMutants.filter((mutant) => mutant.status === "Survived").length;
   const noCoverage = activeMutants.filter((mutant) => mutant.status === "NoCoverage").length;
+  const timeout = activeMutants.filter((mutant) => mutant.status === "Timeout").length;
+  const ignored = mutants.filter((mutant) => mutant.status === "Ignored").length;
   const detected = activeMutants.filter(
     (mutant) => mutant.status === "Killed" || mutant.status === "Timeout",
   ).length;
-  const scenarioStatuses = Object.fromEntries(
+  const covered = detected + survived;
+  const testNames = new Map(
+    Object.values(report.testFiles ?? {}).flatMap((file) => file.tests ?? []).map(
+      (test) => [test.id, test.name],
+    ),
+  );
+  const scenarioResults = Object.fromEntries(
     SCENARIOS.map((scenario) => {
       const mutant = activeMutants.find((candidate) =>
         candidate.replacement?.includes(scenario.reportMatch),
       );
-      return [
-        scenario.key,
-        mutant?.status ?? suite.fallback.scenarioStatuses[scenario.key],
-      ];
+      const namesFor = (testIds = []) => testIds
+        .map((testId) => testNames.get(testId))
+        .filter(Boolean);
+      return [scenario.key, {
+        status: mutant?.status ?? suite.fallback.scenarioStatuses[scenario.key],
+        evidence: mutant
+          ? {
+              coveredBy: namesFor(mutant.coveredBy),
+              killedBy: namesFor(mutant.killedBy),
+            }
+          : suite.fallback.scenarioEvidence[scenario.key],
+      }];
     }),
   );
 
   if (activeMutants.length === 0) return suite.fallback;
+  const scenarioStatuses = Object.fromEntries(
+    Object.entries(scenarioResults).map(([key, value]) => [key, value.status]),
+  );
   return {
+    source: "report",
+    valid: activeMutants.length,
+    ignored,
     killed,
     survived,
     noCoverage,
+    timeout,
+    covered,
+    coverage: Math.round((covered / activeMutants.length) * 100),
     score: Math.round((detected / activeMutants.length) * 100),
+    businessRisksDetected: Object.values(scenarioStatuses).filter(
+      (status) => status === "Killed" || status === "Timeout",
+    ).length,
     scenarioStatuses,
+    scenarioEvidence: Object.fromEntries(
+      Object.entries(scenarioResults).map(([key, value]) => [key, value.evidence]),
+    ),
   };
 };
 
@@ -111,7 +142,7 @@ function ToggleControl({ checked, icon: Icon, label, onChange, onLabel, offLabel
 
 function App() {
   const [scenarioKey, setScenarioKey] = useState("boundary");
-  const [suiteKey, setSuiteKey] = useState("basic");
+  const [suiteKey, setSuiteKey] = useState("stage1");
   const [reportSummaries, setReportSummaries] = useState({});
   const [boundaryAmount, setBoundaryAmount] = useState(49_000);
   const [priorityAmount, setPriorityAmount] = useState(60_000);
@@ -126,12 +157,24 @@ function App() {
   const ScenarioIcon = SCENARIO_ICONS[scenarioKey];
   const scenarioStatus = reportSummary.scenarioStatuses[scenarioKey];
   const statusMeta = STATUS_META[scenarioStatus] ?? STATUS_META.Survived;
-  const command = `npm run mutation:${suiteKey}`;
+  const scenarioEvidence = reportSummary.scenarioEvidence?.[scenarioKey] ?? {
+    coveredBy: [],
+    killedBy: [],
+  };
+  const visibleTests = scenario.tests.filter(
+    (testCase) => testCase.introducedAt <= suite.stage
+      && (!testCase.removedAfter || suite.stage <= testCase.removedAfter),
+  );
+  const evidenceNames = scenarioEvidence.killedBy.length > 0
+    ? scenarioEvidence.killedBy
+    : scenarioEvidence.coveredBy;
+  const evidenceLabel = scenarioEvidence.killedBy.length > 0 ? "DETECTED BY" : "COVERED BY";
+  const command = suite.command;
 
   useEffect(() => {
     let active = true;
 
-    fetch(`/reports/stryker-${suiteKey}.json`)
+    fetch(`/reports/stryker-${suite.reportName}.json`)
       .then((response) => (response.ok ? response.json() : null))
       .then((report) => {
         if (active) {
@@ -146,7 +189,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [suiteKey]);
+  }, [suite.reportName, suiteKey]);
 
   const outcome = useMemo(() => {
     if (scenarioKey === "boundary") {
@@ -462,28 +505,65 @@ function App() {
               ))}
             </div>
 
+            <div className="suite-summary">
+              <div>
+                <span>STEP {suite.stage}</span>
+                <strong>{suite.title}</strong>
+              </div>
+              <p>{suite.description}</p>
+              <span className={`report-source ${reportSummary.source}`}>
+                {reportSummary.source === "report" ? "실제 JSON 리포트" : "발표용 예시 데이터"}
+              </span>
+            </div>
+
             <div className="score-row">
               <div className="score-value">
-                <span>전체 오류 탐지율</span>
+                <span>선택 변이 Mutation score</span>
                 <strong>{reportSummary.score}%</strong>
+                <small>{reportSummary.killed + (reportSummary.timeout ?? 0)}/{reportSummary.valid} 탐지</small>
+              </div>
+              <div className="coverage-value">
+                <span>선택 변이 실행률</span>
+                <strong>{reportSummary.coverage}%</strong>
+                <small>{reportSummary.covered}/{reportSummary.valid} 실행</small>
               </div>
               <div className={`mutation-status ${statusMeta.className}`}>
                 {scenarioStatus === "Killed"
                   ? <CheckCircle2 size={18} />
+                  : scenarioStatus === "Timeout"
+                    ? <TriangleAlert size={18} />
                   : scenarioStatus === "NoCoverage"
                     ? <CircleAlert size={18} />
                     : <XCircle size={18} />}
                 <div><strong>{statusMeta.display}</strong><small>{statusMeta.label}</small></div>
               </div>
+            </div>
+
+            <div className="report-scope">
               <dl>
-                <div><dt>발견</dt><dd>{reportSummary.killed}</dd></div>
+                <div><dt>발견</dt><dd>{reportSummary.killed + (reportSummary.timeout ?? 0)}</dd></div>
                 <div><dt>놓침</dt><dd>{reportSummary.survived}</dd></div>
                 <div><dt>미실행</dt><dd>{reportSummary.noCoverage}</dd></div>
               </dl>
+              <div className="scope-note">
+                <strong>발표 범위: 유효 {reportSummary.valid} · 의도적 제외 {reportSummary.ignored}</strong>
+                <span>비즈니스 위험 {reportSummary.businessRisksDetected}/4 탐지</span>
+              </div>
             </div>
 
             <div className={`status-explanation ${statusMeta.className}`}>
               <strong>{scenario.navLabel}</strong><span>{statusMeta.description}</span>
+            </div>
+
+            <div className="test-evidence">
+              <span>{evidenceLabel}</span>
+              {evidenceNames.length > 0
+                ? (
+                  <ul>
+                    {evidenceNames.map((name) => <li key={name}>{name}</li>)}
+                  </ul>
+                )
+                : <p>이 단계에서는 해당 변이를 실행한 테스트 근거가 없습니다.</p>}
             </div>
 
             <div className="diff-view" aria-label="코드 변이 비교">
@@ -494,11 +574,19 @@ function App() {
               <code><span className="diff-add">+ {scenario.mutated}</span></code>
             </div>
 
+            {scenario.additionalMutant && (
+              <div className="additional-mutant">
+                <strong>같은 줄의 추가 변이</strong>
+                <code>{scenario.additionalMutant.mutated}</code>
+                <span>{scenario.additionalMutant.explanation}</span>
+              </div>
+            )}
+
             <div className="test-matrix">
               <div className="matrix-header">
                 <span>테스트 입력</span><span>정상 결과</span><span>오류 결과</span>
               </div>
-              {scenario.tests[suiteKey].map((testCase) => (
+              {visibleTests.map((testCase) => (
                 <div className="matrix-row" key={`${scenario.key}-${testCase.input}`}>
                   <span><strong>{testCase.input}</strong><small>{testCase.label}</small></span>
                   <span className={testCase.normal === "미실행" ? "uncovered" : "pass"}>
@@ -510,12 +598,16 @@ function App() {
                       ? "caught"
                       : testCase.mutation === "미실행"
                         ? "uncovered"
+                        : testCase.mutation === "동일"
+                          ? "same"
                         : "missed"
                   }>
                     {testCase.mutation === "발견"
                       ? <CheckCircle2 size={17} />
                       : testCase.mutation === "미실행"
                         ? <CircleAlert size={17} />
+                        : testCase.mutation === "동일"
+                          ? <Code2 size={17} />
                         : <XCircle size={17} />}
                     {testCase.mutation}
                   </span>
@@ -529,7 +621,7 @@ function App() {
               <CopyCommandButton command={command} />
               <a
                 className="icon-button"
-                href={`/reports/stryker-${suiteKey}.html`}
+                href={`/reports/stryker-${suite.reportName}.html`}
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Stryker HTML 보고서 열기"
@@ -547,8 +639,16 @@ function App() {
             <h2 id="summary-title">테스트 통과만으로는 오류 탐지력을 알 수 없습니다.</h2>
           </div>
           <div className="summary-results">
-            <div><Monitor size={20} /><span>React · StrykerJS</span><strong>20% → 100%</strong></div>
-            <div><Server size={20} /><span>Python · Cosmic Ray</span><strong>0/4 → 4/4</strong></div>
+            <div>
+              <Monitor size={20} />
+              <span>React · StrykerJS</span>
+              <strong>20 → 40 → 60 → 80 → 100%</strong>
+            </div>
+            <div>
+              <Server size={20} />
+              <span>Python · Cosmic Ray</span>
+              <strong>0/4 → 1/4 → 2/4 → 3/4 → 4/4</strong>
+            </div>
           </div>
         </section>
       </main>

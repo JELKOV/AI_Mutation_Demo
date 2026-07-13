@@ -14,9 +14,10 @@ if (-not (Test-Path (Join-Path $FrontendDir "node_modules"))) {
 
 Push-Location $FrontendDir
 try {
-    $BasicReport = Join-Path $FrontendDir "public\reports\stryker-basic.json"
-    $HardenedReport = Join-Path $FrontendDir "public\reports\stryker-hardened.json"
-    if (-not (Test-Path $BasicReport) -or -not (Test-Path $HardenedReport)) {
+    $MissingReports = 1..5 | Where-Object {
+        -not (Test-Path (Join-Path $FrontendDir "public\reports\stryker-stage$_.json"))
+    }
+    if ($MissingReports.Count -gt 0) {
         Write-Host "Mutation reports are missing. Generating them now..."
         npm run mutation:all
         if ($LASTEXITCODE -ne 0) {

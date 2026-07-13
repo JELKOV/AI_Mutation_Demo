@@ -8,3 +8,9 @@ frontend/dist/
 frontend/.stryker-tmp/
 frontend/public/reports/*.html
 frontend/public/reports/*.json
+reports/
+mutants/
+examples/admarket/frontend/node_modules/
+examples/admarket/frontend/.stryker-tmp/
+examples/admarket/frontend/reports/
+examples/admarket/backend/reports/

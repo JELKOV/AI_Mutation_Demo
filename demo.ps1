@@ -12,38 +12,33 @@ if (-not (Test-Path (Join-Path $RootDir "frontend\node_modules"))) {
     throw "Frontend dependencies are missing. Run .\setup.ps1 first."
 }
 
-Write-Host ""
-Write-Host "=== 1/4 BACKEND · HAPPY PATHS · EXPECT 4 SURVIVED ==="
-uv run python mutation_demo.py
-if ($LASTEXITCODE -ne 0) {
-    throw "The basic mutation demo failed."
-}
-
-Write-Host ""
-Write-Host "=== 2/4 BACKEND · RISK TESTS · EXPECT 4 KILLED ==="
-uv run python mutation_demo.py --hardened
-if ($LASTEXITCODE -ne 0) {
-    throw "The hardened mutation demo failed."
+foreach ($Stage in 1..5) {
+    Write-Host ""
+    Write-Host "=== PYTHON STAGE $Stage/5 · EXPECT $($Stage - 1)/4 KILLED ==="
+    uv run python mutation_demo.py --stage $Stage
+    if ($LASTEXITCODE -ne 0) {
+        throw "The Python mutation demo failed at stage $Stage."
+    }
 }
 
 Push-Location (Join-Path $RootDir "frontend")
 try {
     Write-Host ""
-    Write-Host "=== 3/4 FRONTEND · HAPPY PATHS · EXPECT 20% ==="
-    npm run mutation:basic
+    Write-Host "=== JAVASCRIPT STAGES 1-5 · EXPECT 20/40/60/80/100% ==="
+    npm run mutation:all
     if ($LASTEXITCODE -ne 0) {
-        throw "The basic StrykerJS demo failed."
-    }
-
-    Write-Host ""
-    Write-Host "=== 4/4 FRONTEND · RISK TESTS · EXPECT 100% ==="
-    npm run mutation:hardened
-    if ($LASTEXITCODE -ne 0) {
-        throw "The hardened StrykerJS demo failed."
+        throw "The staged StrykerJS demo failed."
     }
 }
 finally {
     Pop-Location
+}
+
+Write-Host ""
+Write-Host "=== REPORT CONTRACT · STRICT ==="
+uv run python scripts/verify_demo.py --strict
+if ($LASTEXITCODE -ne 0) {
+    throw "The generated mutation reports do not match the declared stage contract."
 }
 
 Write-Host ""

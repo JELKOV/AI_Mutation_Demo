@@ -7,6 +7,7 @@ export default {
   mutate: ["src/domain/shipping.js"],
   reporters: ["clear-text", "progress", "html", "json"],
   concurrency: 2,
+  disableBail: true,
   cleanTempDir: "always",
   thresholds: {
     high: 100,

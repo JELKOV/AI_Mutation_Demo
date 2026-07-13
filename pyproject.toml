@@ -13,8 +13,20 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = [".", "src"]
 testpaths = ["tests"]
+
+# Mutmut 3 requires fork support. On Windows this configuration is executed
+# by run-mutmut-wsl.ps1 inside WSL, not by the native PowerShell environment.
+[tool.mutmut]
+source_paths = ["src/"]
+pytest_add_cli_args_test_selection = [
+    "tests/test_shipping_01_examples.py",
+    "tests/test_shipping_02_boundary.py",
+    "tests/test_shipping_03_priority_decision_table.py",
+    "tests/test_shipping_04_confirmation_state_table.py",
+    "tests/test_shipping_05_input_contract.py",
+]
 
 [tool.ruff]
 line-length = 100

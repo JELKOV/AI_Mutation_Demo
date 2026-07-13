@@ -1,0 +1,5 @@
+[tool.mutmut]
+source_paths = ["app/"]
+pytest_add_cli_args_test_selection = [
+    "tests/unittests/core/mutation_demo/admarket_policy_test.py",
+]
