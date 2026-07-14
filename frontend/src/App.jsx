@@ -24,6 +24,10 @@ import {
   canParticipateInBidding,
   isInvalidBudget,
 } from "./domain/admarketPolicy.js";
+import {
+  evaluateRepresentativeComparison,
+  REPRESENTATIVE_CASES,
+} from "./demo/representativeMutants.js";
 import { SCENARIOS } from "./scenarios.js";
 
 
@@ -244,6 +248,36 @@ function ReportCard({ report, htmlPath }) {
   );
 }
 
+function RepresentativeCaseCard({ kind, definition, comparison, active, onApply }) {
+  const different = kind === "different";
+  return (
+    <article className={`case-card ${kind} ${active ? "active" : ""}`}>
+      <div className="case-card-heading">
+        <div>
+          <span>{different ? "DIFFERENT RESULT" : "SAME RESULT"}</span>
+          <h3>{different ? "결함을 구분하는 사례" : "결함을 구분하지 못하는 사례"}</h3>
+        </div>
+        {active && <strong>현재 입력</strong>}
+      </div>
+      <p>{definition.label}</p>
+      <code>{definition.inputLabel}</code>
+      <div className="case-results">
+        <div><span>정상 구현</span><strong>{String(comparison.normal)}</strong></div>
+        <i>{different ? "≠" : "="}</i>
+        <div><span>대표 mutant</span><strong>{String(comparison.mutant)}</strong></div>
+      </div>
+      <p className="case-meaning">
+        {different
+          ? "정확한 assertion이면 두 동작의 차이를 탐지할 수 있습니다."
+          : "이 입력만 사용하면 잘못된 구현도 테스트를 통과할 수 있습니다."}
+      </p>
+      <button type="button" onClick={() => onApply(definition.input)}>
+        이 사례를 화면에 적용
+      </button>
+    </article>
+  );
+}
+
 function App() {
   const [scenarioKey, setScenarioKey] = useState("bidding");
   const [daysRemaining, setDaysRemaining] = useState(0);
@@ -286,6 +320,7 @@ function App() {
           ? "마감 당일 경계값을 평가했습니다."
           : `${Math.abs(daysRemaining)}일 ${daysRemaining > 0 ? "전" : "후"} 상태입니다.`,
         payload: { days_remaining: daysRemaining },
+        representativeInput: { daysRemaining },
       };
     }
 
@@ -296,6 +331,7 @@ function App() {
         label: value ? "회사 관리 허용" : "회사 관리 거부",
         detail: `Master ${isMaster ? "ON" : "OFF"} · Admin ${isAdmin ? "ON" : "OFF"}`,
         payload: { is_master: isMaster, is_admin: isAdmin },
+        representativeInput: { isMaster, isAdmin },
       };
     }
 
@@ -309,6 +345,7 @@ function App() {
           requester_agreed: requesterAgreed,
           partner_agreed: partnerAgreed,
         },
+        representativeInput: { requesterAgreed, partnerAgreed },
       };
     }
 
@@ -318,6 +355,7 @@ function App() {
       label: value ? "유효하지 않은 예산" : "정상 예산",
       detail: `${budgetInput || "빈 값"} → finite positive 계약 ${value ? "위반" : "충족"}`,
       payload: { budget: serializeBudget(budget) },
+      representativeInput: { budget },
     };
   }, [
     budget,
@@ -399,6 +437,43 @@ function App() {
   const agreement = backend.status === "success"
     ? backend.value === evaluation.value
     : null;
+  const representativeCases = REPRESENTATIVE_CASES[scenarioKey];
+  const sameComparison = evaluateRepresentativeComparison(
+    scenarioKey,
+    representativeCases.same.input,
+  );
+  const differentComparison = evaluateRepresentativeComparison(
+    scenarioKey,
+    representativeCases.different.input,
+  );
+  const currentRepresentativeComparison = evaluateRepresentativeComparison(
+    scenarioKey,
+    evaluation.representativeInput,
+  );
+
+  const isCurrentRepresentativeCase = (definition) => (
+    Object.entries(definition.input).every(
+      ([key, value]) => Object.is(evaluation.representativeInput[key], value),
+    )
+  );
+
+  const applyRepresentativeCase = (input) => {
+    if (scenarioKey === "bidding") {
+      setDaysRemaining(input.daysRemaining);
+      return;
+    }
+    if (scenarioKey === "company") {
+      setIsMaster(input.isMaster);
+      setIsAdmin(input.isAdmin);
+      return;
+    }
+    if (scenarioKey === "contract") {
+      setRequesterAgreed(input.requesterAgreed);
+      setPartnerAgreed(input.partnerAgreed);
+      return;
+    }
+    setBudgetInput(String(serializeBudget(input.budget)));
+  };
 
   const renderControls = () => {
     if (scenarioKey === "bidding") {
@@ -540,9 +615,9 @@ function App() {
           <div className="section-title">
             <div>
               <p className="eyebrow">RUNTIME POLICY CONTRACT</p>
-              <h2>같은 입력, 두 런타임의 결과를 비교하세요.</h2>
+              <h2>정상 구현끼리의 API 계약을 확인하세요.</h2>
             </div>
-            <p>FE 계산은 브라우저에서, BE 계산은 실제 FastAPI 요청으로 수행합니다.</p>
+            <p>FE/BE 일치는 런타임 계약 결과이며 Mutation 결과는 아닙니다.</p>
           </div>
 
           <div className="policy-tabs" role="tablist" aria-label="AdMarket 정책 선택">
@@ -592,7 +667,7 @@ function App() {
             <article className="runtime-card comparison-card">
               <div className="card-heading">
                 <div className="scenario-icon"><GitCompareArrows size={23} /></div>
-                <div><span>LIVE CONTRACT CHECK</span><h3>Frontend ↔ Backend</h3></div>
+                <div><span>NORMAL RUNTIME PARITY</span><h3>정상 Frontend ↔ 정상 Backend</h3></div>
               </div>
 
               <div className="result-columns">
@@ -629,8 +704,8 @@ function App() {
               <div className={`agreement ${agreement === null ? "pending" : agreement ? "matched" : "mismatched"}`}>
                 {agreement === null ? <Activity size={19} /> : agreement ? <CheckCircle2 size={19} /> : <XCircle size={19} />}
                 <div>
-                  <strong>{agreement === null ? "비교 대기" : agreement ? "FE/BE 정책 일치" : "FE/BE 정책 불일치"}</strong>
-                  <span>{agreement === false ? "동일 정책의 구현 차이를 확인해야 합니다." : "같은 입력에 같은 boolean 결과를 기대합니다."}</span>
+                  <strong>{agreement === null ? "비교 대기" : agreement ? "정상 런타임 판정 일치" : "정상 런타임 판정 불일치"}</strong>
+                  <span>{agreement === false ? "API 계약 또는 두 정상 구현의 차이를 확인해야 합니다." : "이 상태는 Killed/Survived 판정이 아닙니다."}</span>
                 </div>
               </div>
 
@@ -640,13 +715,49 @@ function App() {
               </div>
             </article>
           </div>
+
+          <div className="representative-panel">
+            <div className="representative-heading">
+              <div>
+                <p className="eyebrow">REPRESENTATIVE MUTANT PROBE</p>
+                <h2>같은 결과 사례와 다른 결과 사례를 분리합니다.</h2>
+              </div>
+              <div className={`current-probe ${currentRepresentativeComparison.differs ? "different" : "same"}`}>
+                <span>현재 입력</span>
+                <strong>
+                  정상 {String(currentRepresentativeComparison.normal)} {currentRepresentativeComparison.differs ? "≠" : "="} mutant {String(currentRepresentativeComparison.mutant)}
+                </strong>
+              </div>
+            </div>
+
+            <div className="case-grid">
+              <RepresentativeCaseCard
+                kind="same"
+                definition={representativeCases.same}
+                comparison={sameComparison}
+                active={isCurrentRepresentativeCase(representativeCases.same)}
+                onApply={applyRepresentativeCase}
+              />
+              <RepresentativeCaseCard
+                kind="different"
+                definition={representativeCases.different}
+                comparison={differentComparison}
+                active={isCurrentRepresentativeCase(representativeCases.different)}
+                onApply={applyRepresentativeCase}
+              />
+            </div>
+
+            <p className="simulation-note">
+              <CircleAlert size={16} /> 이 영역은 발표용 대표 mutant 시뮬레이션입니다. 실제 `Killed`와 `Survived`는 아래 도구 JSON 리포트에서만 판정합니다.
+            </p>
+          </div>
         </section>
 
         <section className="mutation-section">
           <div className="section-title">
             <div>
               <p className="eyebrow">MUTATION EVIDENCE</p>
-              <h2>리포트가 있을 때만 실제 결과입니다.</h2>
+              <h2>실제 Killed와 Survived는 리포트로 확인합니다.</h2>
             </div>
             <button className="refresh-button" type="button" onClick={loadReports} disabled={reportsLoading}>
               <RefreshCw className={reportsLoading ? "spin" : ""} size={16} /> 결과 다시 읽기

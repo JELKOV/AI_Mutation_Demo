@@ -5,7 +5,10 @@ export default {
     related: true,
   },
   mutate: ["src/domain/admarketPolicy.js"],
-  testFiles: ["tests/admarketPolicy.test.js"],
+  testFiles: [
+    "tests/admarketPolicy.test.js",
+    "tests/representativeMutants.test.js",
+  ],
   reporters: ["clear-text", "progress", "html", "json"],
   htmlReporter: {
     fileName: "public/reports/stryker-admarket.html",

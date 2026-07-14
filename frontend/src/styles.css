@@ -787,6 +787,218 @@ input[type="range"] {
   white-space: nowrap;
 }
 
+.representative-panel {
+  margin-top: 18px;
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.representative-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 18px;
+}
+
+.representative-heading h2 {
+  margin: 0;
+  font-size: clamp(21px, 2.3vw, 29px);
+  letter-spacing: -0.035em;
+}
+
+.current-probe {
+  min-width: 285px;
+  padding: 12px 14px;
+  border: 1px solid #cfd9e5;
+  border-radius: 10px;
+  background: #f7f9fc;
+}
+
+.current-probe span,
+.current-probe strong {
+  display: block;
+}
+
+.current-probe span {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.current-probe strong {
+  margin-top: 5px;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+}
+
+.current-probe.same {
+  border-color: #d5dee8;
+  color: #5c6878;
+}
+
+.current-probe.different {
+  border-color: #edb7bd;
+  color: var(--red);
+  background: var(--red-soft);
+}
+
+.case-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.case-card {
+  min-width: 0;
+  padding: 19px;
+  border: 1px solid #d5dee8;
+  border-radius: 13px;
+  background: #f9fafc;
+}
+
+.case-card.different {
+  border-color: #edc3c7;
+  background: #fff7f8;
+}
+
+.case-card.active {
+  outline: 3px solid rgba(35, 102, 232, 0.18);
+  outline-offset: -3px;
+}
+
+.case-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.case-card-heading span {
+  color: #778497;
+  font-family: Consolas, monospace;
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.case-card-heading h3 {
+  margin: 4px 0 0;
+  font-size: 15px;
+}
+
+.case-card-heading > strong {
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  border-radius: 999px;
+  color: var(--blue);
+  background: var(--blue-soft);
+  font-size: 9px;
+}
+
+.case-card > p {
+  margin: 15px 0 5px;
+  color: #4e5a6c;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.case-card > code {
+  color: #69768a;
+  font-family: Consolas, monospace;
+  font-size: 10px;
+}
+
+.case-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.case-results div {
+  padding: 10px 12px;
+  border: 1px solid #d9e1ea;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.case-results span,
+.case-results strong {
+  display: block;
+}
+
+.case-results span {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.case-results strong {
+  margin-top: 4px;
+  font-family: Consolas, monospace;
+  font-size: 17px;
+}
+
+.case-results i {
+  color: #8793a3;
+  font-size: 18px;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.case-card.different .case-results i,
+.case-card.different .case-results div:last-child strong {
+  color: var(--red);
+}
+
+.case-card .case-meaning {
+  min-height: 36px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.case-card > button {
+  width: 100%;
+  min-height: 36px;
+  margin-top: 4px;
+  border: 1px solid #cad4e1;
+  border-radius: 8px;
+  color: #455166;
+  background: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.case-card > button:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.simulation-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 13px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid #e29b41;
+  color: #76572d;
+  background: #fff8e9;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.simulation-note svg {
+  flex: 0 0 auto;
+}
+
 .refresh-button {
   min-height: 38px;
   display: inline-flex;
@@ -1156,7 +1368,8 @@ footer strong {
     padding: 46px 0 54px;
   }
 
-  .section-title {
+  .section-title,
+  .representative-heading {
     align-items: flex-start;
     flex-direction: column;
     gap: 14px;
@@ -1184,8 +1397,18 @@ footer strong {
   }
 
   .result-columns,
+  .case-grid,
   .report-grid {
     grid-template-columns: 1fr;
+  }
+
+  .representative-panel {
+    padding: 21px;
+  }
+
+  .current-probe {
+    width: 100%;
+    min-width: 0;
   }
 
   .runtime-result {
