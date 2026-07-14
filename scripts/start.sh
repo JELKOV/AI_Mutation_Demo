@@ -38,6 +38,7 @@ command -v curl >/dev/null 2>&1 || { echo "[FAIL] curl was not found." >&2; exit
 command -v npm >/dev/null 2>&1 || { echo "[FAIL] npm was not found." >&2; exit 1; }
 command -v uv >/dev/null 2>&1 || { echo "[FAIL] uv was not found." >&2; exit 1; }
 command -v netstat >/dev/null 2>&1 || { echo "[FAIL] netstat was not found." >&2; exit 1; }
+command -v taskkill.exe >/dev/null 2>&1 || { echo "[FAIL] taskkill.exe was not found." >&2; exit 1; }
 
 port_is_listening() {
   local port="$1"
@@ -47,6 +48,13 @@ port_is_listening() {
   '
 }
 
+stop_process_tree() {
+  local pid="$1"
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+    MSYS_NO_PATHCONV=1 taskkill.exe /PID "$pid" /T /F >/dev/null 2>&1
+  fi
+}
+
 STRYKER_REPORT="$ROOT_DIR/frontend/public/reports/stryker-admarket.json"
 MUTMUT_REPORT="$ROOT_DIR/frontend/public/reports/mutmut-admarket.json"
 
@@ -54,7 +62,7 @@ if [[ -f "$STRYKER_REPORT" && -f "$MUTMUT_REPORT" ]]; then
   echo "[CHECK] Validating presentation reports"
   (
     cd "$ROOT_DIR/backend"
-    uv run python "$ROOT_DIR/scripts/verify_reports.py"
+    uv run --locked python "$ROOT_DIR/scripts/verify_reports.py"
   )
 elif ((REQUIRE_REPORTS == 1)); then
   echo "[FAIL] Actual reports are required but one or more files are missing." >&2
@@ -78,12 +86,8 @@ cleanup() {
   local status=$?
   trap - EXIT
   set +e
-  if [[ -n "$FRONTEND_PID" ]] && kill -0 "$FRONTEND_PID" 2>/dev/null; then
-    kill "$FRONTEND_PID" 2>/dev/null
-  fi
-  if [[ -n "$BACKEND_PID" ]] && kill -0 "$BACKEND_PID" 2>/dev/null; then
-    kill "$BACKEND_PID" 2>/dev/null
-  fi
+  stop_process_tree "$FRONTEND_PID"
+  stop_process_tree "$BACKEND_PID"
   [[ -z "$FRONTEND_PID" ]] || wait "$FRONTEND_PID" 2>/dev/null
   [[ -z "$BACKEND_PID" ]] || wait "$BACKEND_PID" 2>/dev/null
   echo "[INFO] AdMarket development servers stopped."
@@ -97,7 +101,7 @@ trap 'exit 143' TERM
 echo "[1/2] Starting FastAPI at http://127.0.0.1:8000"
 (
   cd "$ROOT_DIR/backend"
-  exec uv run python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+  exec uv run --locked python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ) &
 BACKEND_PID=$!
 

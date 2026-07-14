@@ -5,7 +5,7 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 BACKEND_DIR="$ROOT_DIR/backend"
 WSL_DISTRIBUTION="${WSL_DISTRIBUTION:-Ubuntu}"
 WSL_USER="${WSL_USER:-root}"
-MUTMUT_VERSION="${MUTMUT_VERSION:-3.6.0}"
+MUTMUT_VERSION="3.6.0"
 PREPARE_ONLY=0
 
 usage() {

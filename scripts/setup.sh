@@ -17,6 +17,19 @@ require_command npm "Install npm with Node.js."
 require_command uv "Install uv for the Windows backend environment."
 require_command wsl.exe "Install WSL2 and an Ubuntu distribution."
 require_command cygpath "Run this script from Git Bash on Windows."
+require_command netstat "Use the netstat included with Windows."
+
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+if [[ ! "$NODE_MAJOR" =~ ^[0-9]+$ ]] || ((NODE_MAJOR < 20)); then
+  echo "[FAIL] Node.js 20 or newer is required. Current version: $(node --version)" >&2
+  exit 1
+fi
+
+if netstat -ano 2>/dev/null | awk '$2 ~ /:4173$/ && $4 ~ /^LISTENING/ { found = 1 } END { exit found ? 0 : 1 }'; then
+  echo "[FAIL] The presentation UI is still running on port 4173." >&2
+  echo "[NEXT] Press Ctrl+C in the terminal running ./scripts/start.sh, then retry setup." >&2
+  exit 1
+fi
 
 echo "[1/3] Installing frontend dependencies with npm ci"
 if ! (
@@ -30,7 +43,7 @@ fi
 echo "[2/3] Installing backend dependencies with uv"
 (
   cd "$ROOT_DIR/backend"
-  uv sync --extra dev
+  uv sync --locked --extra dev
 )
 
 echo "[3/3] Preparing the cached Mutmut environment in WSL"

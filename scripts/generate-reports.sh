@@ -41,7 +41,7 @@ cmp -s "$MUTMUT_SOURCE" "$MUTMUT_PUBLIC" || {
 echo "[4/4] Validating both browser-facing reports"
 (
   cd "$ROOT_DIR/backend"
-  uv run python "$ROOT_DIR/scripts/verify_reports.py"
+  uv run --locked --extra dev python "$ROOT_DIR/scripts/verify_reports.py"
 )
 
 echo "[PASS] Presentation reports are ready."

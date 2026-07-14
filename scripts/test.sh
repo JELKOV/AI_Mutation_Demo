@@ -27,13 +27,13 @@ echo "[3/5] Frontend production build"
 echo "[4/5] Backend pytest"
 (
   cd "$ROOT_DIR/backend"
-  uv run python -m pytest -q
+  uv run --locked --extra dev python -m pytest -q
 )
 
 echo "[5/5] Backend Ruff"
 (
   cd "$ROOT_DIR/backend"
-  uv run ruff check app tests ../scripts/verify_reports.py
+  uv run --locked --extra dev ruff check app tests ../scripts/verify_reports.py
 )
 
 echo "[PASS] All frontend and backend baseline checks passed."
