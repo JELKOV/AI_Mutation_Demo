@@ -5,10 +5,7 @@ import {
   isInvalidBudget,
 } from "../domain/admarketPolicy.js";
 
-
-// These intentionally wrong expressions are presentation-only probes. The runtime API
-// and the Stryker target continue to use the production policies under src/domain.
-const EVALUATORS = Object.freeze({
+const EVALUATORS = {
   bidding: {
     normal: ({ daysRemaining }) => canParticipateInBidding(daysRemaining),
     mutant: ({ daysRemaining }) => daysRemaining > 0,
@@ -27,9 +24,9 @@ const EVALUATORS = Object.freeze({
     normal: ({ budget }) => isInvalidBudget(budget),
     mutant: ({ budget }) => !Number.isFinite(budget) && budget <= 0,
   },
-});
+};
 
-export const REPRESENTATIVE_CASES = Object.freeze({
+export const REPRESENTATIVE_CASES = {
   bidding: {
     same: {
       label: "마감 1일 전",
@@ -94,7 +91,7 @@ export const REPRESENTATIVE_CASES = Object.freeze({
       expectedMutant: false,
     },
   },
-});
+};
 
 export const evaluateRepresentativeComparison = (scenarioKey, input) => {
   const evaluator = EVALUATORS[scenarioKey];

@@ -1,5 +1,3 @@
-"""Validate the browser-facing AdMarket mutation reports."""
-
 from __future__ import annotations
 
 import argparse
@@ -22,7 +20,7 @@ DEFAULT_MUTMUT_REPORT = (
 
 
 class ReportError(ValueError):
-    """Raised when a report cannot be used as actual presentation evidence."""
+    pass
 
 
 def _read_json(path: Path) -> Any:

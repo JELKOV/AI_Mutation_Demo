@@ -20,6 +20,8 @@
 
 발표 중 시간이 부족하면 각 슬라이드의 핵심 문장만 읽고, 예상 질문은 질의응답에서 사용한다.
 
+발표 화면의 세 번째 장에는 ArjanCodes의 Software Testing Theory 영상 중 Mutation Testing을 설명하는 08:53-12:03 구간을 넣었다. 영상의 수동 영문 자막을 기반으로 YouTube 한글 자동 번역을 사용할 수 있다.
+
 ---
 
 ## 발표 결과 스냅샷
@@ -776,6 +778,7 @@ cd /c/Users/tvcf_project/AI_Mutation_Demo
 
 | 범위 | 공식 문서 | 발표에서 연결할 내용 |
 |---|---|---|
+| 개념 영상 | [ArjanCodes · Software Testing Theory](https://www.youtube.com/watch?v=K47pr6lPxsA&t=533s) | Arjan Egges가 Mutmut로 설명하는 08:53-12:03 구간과 YouTube 한글 자동 번역 자막 사용 |
 | Mutation 개념 | [Stryker 공식 Mutation Testing 설명](https://stryker-mutator.io/docs/) | Killed, Survived와 커버리지의 차이 |
 | Stryker 상태와 점수 | [Mutant states and metrics](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/) | Killed, Survived, NoCoverage, Timeout과 점수 계산 |
 | StrykerJS 실행 | [Usage](https://stryker-mutator.io/docs/stryker-js/usage/) | Stryker run의 실행 흐름 |
@@ -799,6 +802,7 @@ cd /c/Users/tvcf_project/AI_Mutation_Demo
 
 | 자료 | 안전한 발표 연결 |
 |---|---|
+| [Stackademic · Mutmut와 GitHub Actions 자동화 사례](https://blog.stackademic.com/automating-mutation-testing-with-mutmut-and-github-actions-9767b4fc75b5) | Mutation 실행 → 캐시 → artifact 업로드라는 CI 구성 패턴을 설명할 때 사용한다. 글의 `--CI`, `mutmut html`, `.mutmut-cache`는 이전 Mutmut 계열 예시이며, 이 프로젝트의 Mutmut 3.6.0은 `mutants/`, `mutmut results`, `mutmut export-cicd-stats`를 사용한다 |
 | [SWE-Mutation · Findings of ACL 2026](https://aclanthology.org/2026.findings-acl.1976/) | LLM 테스트가 실행된다는 사실과 현실적인 결함을 구분하는 능력은 별도로 평가해야 한다 |
 | [Meta · Mutation-guided LLM-based Test Generation](https://arxiv.org/abs/2501.12862) | Mutation으로 관심 fault와 테스트 후보, 사람 검토를 연결한 산업 연구 사례 |
 | [Microsoft · Precise Debugging Benchmark](https://www.microsoft.com/en-us/research/publication/precise-debugging-benchmark-is-your-model-debugging-or-regenerating/) | 기존 테스트 통과와 정밀한 코드 수정은 같은 지표가 아니다 |

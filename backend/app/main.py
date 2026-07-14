@@ -1,5 +1,3 @@
-"""HTTP boundary for exercising the AdMarket policies from the demo UI."""
-
 from typing import Literal
 
 from fastapi import FastAPI
@@ -123,4 +121,3 @@ def evaluate_budget_validation(
             "-Infinity": float("-inf"),
         }[budget]
     return BudgetValidationResponse(invalid=is_invalid_budget(budget))
-

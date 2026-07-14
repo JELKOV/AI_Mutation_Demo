@@ -1,2 +1,0 @@
-"""AdMarket mutation-testing backend."""
-
