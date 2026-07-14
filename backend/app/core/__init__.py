@@ -1,0 +1,2 @@
+"""Pure AdMarket business policies."""
+

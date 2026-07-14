@@ -1,5 +1,5 @@
 {
-  "name": "ai-mutation-demo-frontend",
+  "name": "admarket-mutation-lab-frontend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,22 +9,9 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:stage1": "vitest run tests/shipping.stage1.representative.test.js",
-    "test:stage2": "vitest run tests/shipping.stage1.representative.test.js tests/shipping.stage2.boundary.test.js",
-    "test:stage3": "vitest run tests/shipping.stage1.representative.test.js tests/shipping.stage2.boundary.test.js tests/shipping.stage3.priority.test.js",
-    "test:stage4": "vitest run tests/shipping.stage1.representative.test.js tests/shipping.stage2.boundary.test.js tests/shipping.stage3.priority.test.js tests/shipping.stage4.confirmation.test.js",
-    "test:stage5": "vitest run tests/shipping.stage1.representative.test.js tests/shipping.stage2.boundary.test.js tests/shipping.stage3.priority.test.js tests/shipping.stage4.confirmation.test.js tests/shipping.stage5.validation.test.js",
-    "test:basic": "npm run test:stage1",
-    "test:hardened": "npm run test:stage5",
-    "mutation:stage1": "stryker run stryker.stage1.config.mjs",
-    "mutation:stage2": "stryker run stryker.stage2.config.mjs",
-    "mutation:stage3": "stryker run stryker.stage3.config.mjs",
-    "mutation:stage4": "stryker run stryker.stage4.config.mjs",
-    "mutation:stage5": "stryker run stryker.stage5.config.mjs",
-    "mutation:stage5:ci": "stryker run stryker.stage5-ci.config.mjs",
-    "mutation:basic": "npm run mutation:stage1",
-    "mutation:hardened": "npm run mutation:stage5",
-    "mutation:all": "npm run mutation:stage1 && npm run mutation:stage2 && npm run mutation:stage3 && npm run mutation:stage4 && npm run mutation:stage5"
+    "test:watch": "vitest",
+    "mutation": "stryker run stryker.config.mjs",
+    "mutation:ci": "stryker run stryker.config.mjs"
   },
   "dependencies": {
     "lucide-react": "1.24.0",

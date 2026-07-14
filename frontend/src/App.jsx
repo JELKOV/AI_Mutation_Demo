@@ -1,320 +1,431 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Check,
+  Activity,
+  BadgeCheck,
+  Building2,
   CheckCircle2,
   CircleAlert,
-  Clipboard,
-  Code2,
-  Crown,
-  ExternalLink,
-  FlaskConical,
-  Monitor,
-  PackageCheck,
+  FileJson2,
+  Gauge,
+  Gavel,
+  GitCompareArrows,
+  Handshake,
+  RefreshCw,
   Server,
-  ShieldCheck,
-  Terminal,
-  TriangleAlert,
-  Truck,
+  TestTube2,
+  WalletCards,
   XCircle,
+  Zap,
 } from "lucide-react";
 
 import {
-  canConfirmOrder,
-  getShippingQuote,
-  isInvalidOrderTotal,
-  qualifiesForPriorityShipping,
-} from "./domain/shipping.js";
-import { SCENARIOS, STATUS_META, SUITES } from "./scenarios.js";
+  canFinalizeContract,
+  canManageCompany,
+  canParticipateInBidding,
+  isInvalidBudget,
+} from "./domain/admarketPolicy.js";
+import { SCENARIOS } from "./scenarios.js";
 
 
-const SCENARIO_ICONS = {
-  boundary: Truck,
-  priority: Crown,
-  confirmation: PackageCheck,
-  validation: TriangleAlert,
+const ICONS = {
+  gavel: Gavel,
+  company: Building2,
+  handshake: Handshake,
+  wallet: WalletCards,
 };
 
-const ACTIVE_MUTANT_STATUSES = new Set([
+const BUDGET_PRESETS = ["-1", "0", "0.01", "100000", "NaN", "Infinity"];
+const ACTIVE_STRYKER_STATUSES = new Set([
   "Killed",
   "Survived",
   "NoCoverage",
   "Timeout",
+  "RuntimeError",
 ]);
 
-const formatWon = (value) => `${new Intl.NumberFormat("ko-KR").format(value)}원`;
+const parseBudget = (rawValue) => {
+  const value = rawValue.trim().toLowerCase();
+  if (value === "nan") return Number.NaN;
+  if (value === "infinity" || value === "+infinity" || value === "inf") {
+    return Number.POSITIVE_INFINITY;
+  }
+  if (value === "-infinity" || value === "-inf") return Number.NEGATIVE_INFINITY;
+  return Number(rawValue);
+};
 
-const summarizeReport = (report, suite) => {
-  if (!report?.files) return suite.fallback;
+const serializeBudget = (budget) => {
+  if (Number.isNaN(budget)) return "NaN";
+  if (budget === Number.POSITIVE_INFINITY) return "Infinity";
+  if (budget === Number.NEGATIVE_INFINITY) return "-Infinity";
+  return budget;
+};
 
-  const mutants = Object.values(report.files).flatMap((file) => file.mutants ?? []);
-  const activeMutants = mutants.filter((mutant) => ACTIVE_MUTANT_STATUSES.has(mutant.status));
-  const killed = activeMutants.filter((mutant) => mutant.status === "Killed").length;
-  const survived = activeMutants.filter((mutant) => mutant.status === "Survived").length;
-  const noCoverage = activeMutants.filter((mutant) => mutant.status === "NoCoverage").length;
-  const timeout = activeMutants.filter((mutant) => mutant.status === "Timeout").length;
-  const ignored = mutants.filter((mutant) => mutant.status === "Ignored").length;
-  const detected = activeMutants.filter(
-    (mutant) => mutant.status === "Killed" || mutant.status === "Timeout",
-  ).length;
-  const covered = detected + survived;
-  const testNames = new Map(
-    Object.values(report.testFiles ?? {}).flatMap((file) => file.tests ?? []).map(
-      (test) => [test.id, test.name],
-    ),
-  );
-  const scenarioResults = Object.fromEntries(
-    SCENARIOS.map((scenario) => {
-      const mutant = activeMutants.find((candidate) =>
-        candidate.replacement?.includes(scenario.reportMatch),
-      );
-      const namesFor = (testIds = []) => testIds
-        .map((testId) => testNames.get(testId))
-        .filter(Boolean);
-      return [scenario.key, {
-        status: mutant?.status ?? suite.fallback.scenarioStatuses[scenario.key],
-        evidence: mutant
-          ? {
-              coveredBy: namesFor(mutant.coveredBy),
-              killedBy: namesFor(mutant.killedBy),
-            }
-          : suite.fallback.scenarioEvidence[scenario.key],
-      }];
-    }),
-  );
+const summarizeStryker = (report) => {
+  const files = Object.values(report?.files ?? {});
+  const mutants = files.flatMap((file) => file.mutants ?? []);
+  const active = mutants.filter((mutant) => ACTIVE_STRYKER_STATUSES.has(mutant.status));
 
-  if (activeMutants.length === 0) return suite.fallback;
-  const scenarioStatuses = Object.fromEntries(
-    Object.entries(scenarioResults).map(([key, value]) => [key, value.status]),
-  );
+  if (active.length === 0) throw new Error("Stryker report has no completed mutants.");
+
+  const count = (status) => active.filter((mutant) => mutant.status === status).length;
+  const killed = count("Killed");
+  const timeout = count("Timeout");
+  const survived = count("Survived");
+  const noTests = count("NoCoverage");
+  const score = Math.round(((killed + timeout) / active.length) * 100);
+
   return {
-    source: "report",
-    valid: activeMutants.length,
-    ignored,
+    tool: "StrykerJS",
+    runner: "Vitest",
+    total: active.length,
     killed,
     survived,
-    noCoverage,
+    noTests,
     timeout,
-    covered,
-    coverage: Math.round((covered / activeMutants.length) * 100),
-    score: Math.round((detected / activeMutants.length) * 100),
-    businessRisksDetected: Object.values(scenarioStatuses).filter(
-      (status) => status === "Killed" || status === "Timeout",
-    ).length,
-    scenarioStatuses,
-    scenarioEvidence: Object.fromEntries(
-      Object.entries(scenarioResults).map(([key, value]) => [key, value.evidence]),
-    ),
+    score,
+    survivors: active
+      .filter((mutant) => mutant.status === "Survived" || mutant.status === "NoCoverage")
+      .slice(0, 3)
+      .map((mutant) => mutant.replacement || mutant.mutatorName),
   };
 };
 
-function CopyCommandButton({ command }) {
-  const [copied, setCopied] = useState(false);
+const summarizeMutmut = (report) => {
+  const stats = report?.stats ?? report;
+  const total = Number(stats?.total);
+  const killed = Number(stats?.killed);
+  const survived = Number(stats?.survived ?? 0);
+  const noTests = Number(stats?.no_tests ?? stats?.noTests ?? 0);
+  const timeout = Number(stats?.timeout ?? 0);
 
-  const copyCommand = async () => {
-    await navigator.clipboard.writeText(command);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(killed)) {
+    throw new Error("Mutmut report does not contain valid total/killed statistics.");
+  }
+
+  return {
+    tool: "Mutmut",
+    runner: "pytest",
+    total,
+    killed,
+    survived,
+    noTests,
+    timeout,
+    score: Math.round((killed / total) * 100),
+    survivors: [],
   };
+};
 
-  return (
-    <button
-      className="icon-button"
-      type="button"
-      onClick={copyCommand}
-      aria-label="명령어 복사"
-      title="명령어 복사"
-    >
-      {copied ? <Check size={17} /> : <Clipboard size={17} />}
-    </button>
-  );
-}
+const loadJsonReport = async (url, summarize, tool, runner) => {
+  try {
+    const response = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
+    if (response.status === 404) {
+      return {
+        tool,
+        runner,
+        source: "missing",
+        sourceLabel: "REPORT MISSING",
+        path: url,
+        error: "HTTP 404",
+      };
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return {
+      ...summarize(await response.json()),
+      source: "actual",
+      sourceLabel: "ACTUAL REPORT",
+      path: url,
+    };
+  } catch (error) {
+    return {
+      tool,
+      runner,
+      source: "error",
+      sourceLabel: "REPORT ERROR",
+      path: url,
+      error: error instanceof Error ? error.message : "Unknown report error",
+    };
+  }
+};
 
-function ToggleControl({ checked, icon: Icon, label, onChange, onLabel, offLabel }) {
+const postPolicy = async (endpoint, payload, signal) => {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = body?.detail;
+    throw new Error(typeof detail === "string" ? detail : `HTTP ${response.status}`);
+  }
+  return body;
+};
+
+function BooleanToggle({ checked, label, falseLabel, trueLabel, onChange }) {
   return (
-    <label className="toggle-control">
-      <span className="toggle-label"><Icon size={19} /> {label}</span>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-      <span className="switch-track" aria-hidden="true"><span /></span>
-      <strong>{checked ? onLabel : offLabel}</strong>
+    <label className="boolean-toggle">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className="toggle-track" aria-hidden="true"><span /></span>
+      <strong>{checked ? trueLabel : falseLabel}</strong>
     </label>
   );
 }
 
-function App() {
-  const [scenarioKey, setScenarioKey] = useState("boundary");
-  const [suiteKey, setSuiteKey] = useState("stage1");
-  const [reportSummaries, setReportSummaries] = useState({});
-  const [boundaryAmount, setBoundaryAmount] = useState(49_000);
-  const [priorityAmount, setPriorityAmount] = useState(60_000);
-  const [isVip, setIsVip] = useState(true);
-  const [paymentCompleted, setPaymentCompleted] = useState(true);
-  const [stockAvailable, setStockAvailable] = useState(false);
-  const [validationCase, setValidationCase] = useState("negative");
+function ReportCard({ report, htmlPath }) {
+  const actual = report.source === "actual";
+  const healthy = actual
+    && report.survived === 0
+    && report.noTests === 0
+    && report.score === 100;
+  return (
+    <article className={`report-card ${report.source}`}>
+      <div className="report-card-head">
+        <div className="tool-mark"><TestTube2 size={20} /></div>
+        <div>
+          <span>{report.runner}</span>
+          <h3>{report.tool}</h3>
+        </div>
+        <span className={`source-badge ${report.source}`}>{report.sourceLabel}</span>
+      </div>
 
-  const suite = SUITES[suiteKey];
-  const reportSummary = reportSummaries[suiteKey] ?? suite.fallback;
-  const scenario = SCENARIOS.find((candidate) => candidate.key === scenarioKey);
-  const ScenarioIcon = SCENARIO_ICONS[scenarioKey];
-  const scenarioStatus = reportSummary.scenarioStatuses[scenarioKey];
-  const statusMeta = STATUS_META[scenarioStatus] ?? STATUS_META.Survived;
-  const scenarioEvidence = reportSummary.scenarioEvidence?.[scenarioKey] ?? {
-    coveredBy: [],
-    killedBy: [],
-  };
-  const visibleTests = scenario.tests.filter(
-    (testCase) => testCase.introducedAt <= suite.stage
-      && (!testCase.removedAfter || suite.stage <= testCase.removedAfter),
+      {actual ? (
+        <>
+          <div className="report-score">
+            <strong>{report.score}%</strong>
+            <span>mutation score</span>
+            {healthy ? <BadgeCheck size={24} /> : <CircleAlert size={24} />}
+          </div>
+
+          <dl className="report-counts">
+            <div><dt>Killed</dt><dd>{report.killed}</dd></div>
+            <div><dt>Survived</dt><dd>{report.survived}</dd></div>
+            <div><dt>No tests</dt><dd>{report.noTests}</dd></div>
+            <div><dt>Total</dt><dd>{report.total}</dd></div>
+          </dl>
+
+          <p className="report-ok"><CheckCircle2 size={15} /> 생성된 JSON 리포트를 읽었습니다.</p>
+
+          {report.survivors?.length > 0 && (
+            <ul className="survivor-list">
+              {report.survivors.map((survivor) => <li key={survivor}><code>{survivor}</code></li>)}
+            </ul>
+          )}
+
+          {htmlPath && (
+            <a className="text-link" href={htmlPath} target="_blank" rel="noreferrer">
+              <FileJson2 size={14} /> Stryker HTML 상세 보기
+            </a>
+          )}
+        </>
+      ) : (
+        <div className="report-missing">
+          <CircleAlert size={20} />
+          <div>
+            <strong>
+              {report.source === "loading"
+                ? "리포트를 읽는 중입니다."
+                : report.source === "missing"
+                  ? "실행 리포트를 찾지 못했습니다."
+                  : "리포트를 검증할 수 없습니다."}
+            </strong>
+            <p>{report.source === "loading" ? "잠시만 기다려 주세요." : report.error}</p>
+            <code>{report.path}</code>
+          </div>
+        </div>
+      )}
+    </article>
   );
-  const evidenceNames = scenarioEvidence.killedBy.length > 0
-    ? scenarioEvidence.killedBy
-    : scenarioEvidence.coveredBy;
-  const evidenceLabel = scenarioEvidence.killedBy.length > 0 ? "DETECTED BY" : "COVERED BY";
-  const command = suite.command;
+}
 
-  useEffect(() => {
-    let active = true;
+function App() {
+  const [scenarioKey, setScenarioKey] = useState("bidding");
+  const [daysRemaining, setDaysRemaining] = useState(0);
+  const [isMaster, setIsMaster] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [requesterAgreed, setRequesterAgreed] = useState(true);
+  const [partnerAgreed, setPartnerAgreed] = useState(false);
+  const [budgetInput, setBudgetInput] = useState("0.01");
+  const [backend, setBackend] = useState({ status: "idle", value: null, body: null });
+  const [health, setHealth] = useState("checking");
+  const [reportsLoading, setReportsLoading] = useState(true);
+  const [reports, setReports] = useState({
+    stryker: {
+      tool: "StrykerJS",
+      runner: "Vitest",
+      source: "loading",
+      sourceLabel: "LOADING",
+      path: "/reports/stryker-admarket.json",
+    },
+    mutmut: {
+      tool: "Mutmut",
+      runner: "pytest",
+      source: "loading",
+      sourceLabel: "LOADING",
+      path: "/reports/mutmut-admarket.json",
+    },
+  });
 
-    fetch(`/reports/stryker-${suite.reportName}.json`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then((report) => {
-        if (active) {
-          setReportSummaries((current) => ({
-            ...current,
-            [suiteKey]: summarizeReport(report, SUITES[suiteKey]),
-          }));
-        }
-      })
-      .catch(() => undefined);
+  const scenario = SCENARIOS.find((candidate) => candidate.key === scenarioKey);
+  const ScenarioIcon = ICONS[scenario.icon];
+  const budget = parseBudget(budgetInput);
 
-    return () => {
-      active = false;
+  const evaluation = useMemo(() => {
+    if (scenarioKey === "bidding") {
+      const value = canParticipateInBidding(daysRemaining);
+      return {
+        value,
+        label: value ? "입찰 참여 가능" : "입찰 참여 불가",
+        detail: daysRemaining === 0
+          ? "마감 당일 경계값을 평가했습니다."
+          : `${Math.abs(daysRemaining)}일 ${daysRemaining > 0 ? "전" : "후"} 상태입니다.`,
+        payload: { days_remaining: daysRemaining },
+      };
+    }
+
+    if (scenarioKey === "company") {
+      const value = canManageCompany(isMaster, isAdmin);
+      return {
+        value,
+        label: value ? "회사 관리 허용" : "회사 관리 거부",
+        detail: `Master ${isMaster ? "ON" : "OFF"} · Admin ${isAdmin ? "ON" : "OFF"}`,
+        payload: { is_master: isMaster, is_admin: isAdmin },
+      };
+    }
+
+    if (scenarioKey === "contract") {
+      const value = canFinalizeContract(requesterAgreed, partnerAgreed);
+      return {
+        value,
+        label: value ? "계약 확정 가능" : "계약 확정 보류",
+        detail: `요청자 ${requesterAgreed ? "동의" : "미동의"} · 파트너 ${partnerAgreed ? "동의" : "미동의"}`,
+        payload: {
+          requester_agreed: requesterAgreed,
+          partner_agreed: partnerAgreed,
+        },
+      };
+    }
+
+    const value = isInvalidBudget(budget);
+    return {
+      value,
+      label: value ? "유효하지 않은 예산" : "정상 예산",
+      detail: `${budgetInput || "빈 값"} → finite positive 계약 ${value ? "위반" : "충족"}`,
+      payload: { budget: serializeBudget(budget) },
     };
-  }, [suite.reportName, suiteKey]);
-
-  const outcome = useMemo(() => {
-    if (scenarioKey === "boundary") {
-      const quote = getShippingQuote(boundaryAmount);
-      return quote.qualifies
-        ? {
-            tone: "success",
-            title: "무료 배송",
-            detail: `${formatWon(boundaryAmount)} 주문은 배송 기준을 충족합니다.`,
-            value: "true",
-          }
-        : {
-            tone: "warning",
-            title: `배송비 ${formatWon(quote.fee)}`,
-            detail: `${formatWon(quote.remaining)} 더 담으면 무료 배송입니다.`,
-            value: "false",
-          };
-    }
-
-    if (scenarioKey === "priority") {
-      const eligible = qualifiesForPriorityShipping(isVip, priorityAmount);
-      return eligible
-        ? {
-            tone: "success",
-            title: "익일 배송 적용",
-            detail: `${isVip ? "VIP 회원" : "일반 회원"} · ${formatWon(priorityAmount)} 주문`,
-            value: "true",
-          }
-        : {
-            tone: "warning",
-            title: "일반 배송 적용",
-            detail: "VIP 또는 100,000원 이상 조건이 필요합니다.",
-            value: "false",
-          };
-    }
-
-    if (scenarioKey === "confirmation") {
-      const confirmable = canConfirmOrder(paymentCompleted, stockAvailable);
-      return confirmable
-        ? {
-            tone: "success",
-            title: "주문 확정 가능",
-            detail: "결제와 재고 상태가 모두 준비됐습니다.",
-            value: "true",
-          }
-        : {
-            tone: "warning",
-            title: "주문 확정 보류",
-            detail: `${paymentCompleted ? "결제 완료" : "결제 대기"} · ${stockAvailable ? "재고 있음" : "품절"}`,
-            value: "false",
-          };
-    }
-
-    const orderTotal = validationCase === "negative"
-      ? -1_000
-      : validationCase === "nan"
-        ? Number.NaN
-        : 50_000;
-    const invalid = isInvalidOrderTotal(orderTotal);
-    return invalid
-      ? {
-          tone: "error",
-          title: "입력 오류 차단",
-          detail: validationCase === "nan"
-            ? "숫자가 아닌 주문 금액을 처리 전에 차단했습니다."
-            : "음수 주문 금액을 처리 전에 차단했습니다.",
-          value: "error",
-        }
-      : {
-          tone: "success",
-          title: "정상 입력",
-          detail: `${formatWon(orderTotal)} 주문을 계속 처리할 수 있습니다.`,
-          value: "valid",
-        };
   }, [
-    boundaryAmount,
-    isVip,
-    paymentCompleted,
-    priorityAmount,
+    budget,
+    budgetInput,
+    daysRemaining,
+    isAdmin,
+    isMaster,
+    partnerAgreed,
+    requesterAgreed,
     scenarioKey,
-    stockAvailable,
-    validationCase,
   ]);
 
+  const requestSignature = JSON.stringify(evaluation.payload);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setBackend({ status: "loading", value: null, body: null });
+      try {
+        const body = await postPolicy(scenario.endpoint, evaluation.payload, controller.signal);
+        const value = body?.[scenario.resultKey];
+        if (typeof value !== "boolean") {
+          throw new Error(`응답에 boolean '${scenario.resultKey}' 필드가 없습니다.`);
+        }
+        setBackend({ status: "success", value, body });
+        setHealth("online");
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+        setBackend({
+          status: "error",
+          value: null,
+          body: null,
+          error: error instanceof Error ? error.message : "API request failed",
+        });
+        setHealth("offline");
+      }
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [evaluation.payload, requestSignature, scenario.endpoint, scenario.resultKey]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/health", { signal: controller.signal })
+      .then((response) => setHealth(response.ok ? "online" : "offline"))
+      .catch((error) => {
+        if (error?.name !== "AbortError") setHealth("offline");
+      });
+    return () => controller.abort();
+  }, []);
+
+  const loadReports = useCallback(async () => {
+    setReportsLoading(true);
+    const [stryker, mutmut] = await Promise.all([
+      loadJsonReport(
+        "/reports/stryker-admarket.json",
+        summarizeStryker,
+        "StrykerJS",
+        "Vitest",
+      ),
+      loadJsonReport(
+        "/reports/mutmut-admarket.json",
+        summarizeMutmut,
+        "Mutmut",
+        "pytest",
+      ),
+    ]);
+    setReports({ stryker, mutmut });
+    setReportsLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadReports();
+  }, [loadReports]);
+
+  const agreement = backend.status === "success"
+    ? backend.value === evaluation.value
+    : null;
+
   const renderControls = () => {
-    if (scenarioKey === "boundary") {
-      const meterValue = Math.min((boundaryAmount / 80_000) * 100, 100);
+    if (scenarioKey === "bidding") {
       return (
-        <div className="amount-control">
-          <label htmlFor="boundary-total">주문 금액</label>
-          <div className="amount-input-row">
-            <input
-              id="boundary-total"
-              type="number"
-              min="0"
-              max="100000"
-              step="1000"
-              value={boundaryAmount}
-              onChange={(event) => setBoundaryAmount(Number(event.target.value) || 0)}
-            />
-            <span>KRW</span>
+        <div className="control-stack">
+          <div className="field-heading">
+            <label htmlFor="days-remaining">마감까지 남은 일수</label>
+            <strong>{daysRemaining > 0 ? `D-${daysRemaining}` : daysRemaining === 0 ? "D-DAY" : `D+${Math.abs(daysRemaining)}`}</strong>
           </div>
           <input
-            className="amount-slider"
+            id="days-remaining"
             type="range"
-            min="0"
-            max="80000"
-            step="1000"
-            value={Math.min(boundaryAmount, 80_000)}
-            onChange={(event) => setBoundaryAmount(Number(event.target.value))}
-            aria-label="무료 배송 주문 금액"
-            style={{ "--meter-value": `${meterValue}%` }}
+            min="-3"
+            max="7"
+            step="1"
+            value={daysRemaining}
+            onChange={(event) => setDaysRemaining(Number(event.target.value))}
           />
-          <div className="threshold-scale" aria-hidden="true">
-            <span>0원</span><strong>기준 50,000원</strong><span>80,000원</span>
-          </div>
-          <div className="preset-control" aria-label="주문 금액 빠른 선택">
-            {[49_000, 50_000, 60_000].map((amount) => (
+          <div className="preset-row">
+            {[-1, 0, 1, 7].map((value) => (
               <button
-                key={amount}
+                key={value}
                 type="button"
-                className={boundaryAmount === amount ? "active" : ""}
-                onClick={() => setBoundaryAmount(amount)}
+                className={daysRemaining === value ? "active" : ""}
+                onClick={() => setDaysRemaining(value)}
               >
-                {new Intl.NumberFormat("ko-KR").format(amount)}
+                {value === 0 ? "마감 당일" : value > 0 ? `${value}일 전` : `${Math.abs(value)}일 후`}
               </button>
             ))}
           </div>
@@ -322,76 +433,69 @@ function App() {
       );
     }
 
-    if (scenarioKey === "priority") {
+    if (scenarioKey === "company") {
       return (
-        <div className="scenario-controls">
-          <ToggleControl
-            checked={isVip}
-            icon={Crown}
-            label="VIP 회원"
-            onChange={setIsVip}
-            onLabel="VIP"
-            offLabel="일반"
+        <div className="control-stack">
+          <BooleanToggle
+            checked={isMaster}
+            label="Master 권한"
+            falseLabel="없음"
+            trueLabel="보유"
+            onChange={setIsMaster}
           />
-          <div className="compact-amount">
-            <span>주문 금액</span>
-            <strong>{formatWon(priorityAmount)}</strong>
-          </div>
-          <div className="preset-control" aria-label="익일 배송 주문 금액">
-            {[60_000, 100_000, 120_000].map((amount) => (
-              <button
-                key={amount}
-                type="button"
-                className={priorityAmount === amount ? "active" : ""}
-                onClick={() => setPriorityAmount(amount)}
-              >
-                {new Intl.NumberFormat("ko-KR").format(amount)}
-              </button>
-            ))}
-          </div>
+          <BooleanToggle
+            checked={isAdmin}
+            label="Admin 권한"
+            falseLabel="없음"
+            trueLabel="보유"
+            onChange={setIsAdmin}
+          />
         </div>
       );
     }
 
-    if (scenarioKey === "confirmation") {
+    if (scenarioKey === "contract") {
       return (
-        <div className="scenario-controls binary-stack">
-          <ToggleControl
-            checked={paymentCompleted}
-            icon={ShieldCheck}
-            label="결제 상태"
-            onChange={setPaymentCompleted}
-            onLabel="완료"
-            offLabel="대기"
+        <div className="control-stack">
+          <BooleanToggle
+            checked={requesterAgreed}
+            label="요청자 동의"
+            falseLabel="미동의"
+            trueLabel="동의"
+            onChange={setRequesterAgreed}
           />
-          <ToggleControl
-            checked={stockAvailable}
-            icon={PackageCheck}
-            label="재고 상태"
-            onChange={setStockAvailable}
-            onLabel="있음"
-            offLabel="품절"
+          <BooleanToggle
+            checked={partnerAgreed}
+            label="파트너 동의"
+            falseLabel="미동의"
+            trueLabel="동의"
+            onChange={setPartnerAgreed}
           />
         </div>
       );
     }
 
     return (
-      <div className="scenario-controls">
-        <div className="validation-label">API 주문 금액</div>
-        <div className="validation-presets" role="group" aria-label="검증할 주문 금액">
-          {[
-            ["negative", "-1,000", "음수"],
-            ["nan", "NaN", "숫자 아님"],
-            ["valid", "50,000", "정상"],
-          ].map(([key, value, label]) => (
+      <div className="control-stack">
+        <label className="text-field" htmlFor="budget-input">
+          <span>예산</span>
+          <input
+            id="budget-input"
+            type="text"
+            value={budgetInput}
+            onChange={(event) => setBudgetInput(event.target.value)}
+            spellCheck="false"
+          />
+        </label>
+        <div className="preset-row budget-presets">
+          {BUDGET_PRESETS.map((value) => (
             <button
-              key={key}
+              key={value}
               type="button"
-              className={validationCase === key ? "active" : ""}
-              onClick={() => setValidationCase(key)}
+              className={budgetInput === value ? "active" : ""}
+              onClick={() => setBudgetInput(value)}
             >
-              <strong>{value}</strong><span>{label}</span>
+              {value}
             </button>
           ))}
         </div>
@@ -402,35 +506,48 @@ function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true"><FlaskConical size={20} /></span>
-          <span>AI 테스트 검증 도구</span>
-        </div>
-        <div className="stack-labels" aria-label="사용 기술">
-          <span><Server size={15} /> Python · Cosmic Ray</span>
-          <span><Monitor size={15} /> React · StrykerJS</span>
+        <a className="brand" href="#top" aria-label="AdMarket Mutation Lab 홈">
+          <span>AM</span>
+          <div><strong>AdMarket</strong><small>Mutation Lab</small></div>
+        </a>
+        <div className="stack-pills">
+          <span><Zap size={14} /> FE · StrykerJS + Vitest</span>
+          <span><Server size={14} /> BE · Mutmut + pytest</span>
+          <span className={`health ${health}`}><i /> API {health}</span>
         </div>
       </header>
 
-      <main>
-        <section className="intro" aria-labelledby="page-title">
+      <main id="top">
+        <section className="hero">
           <div>
-            <p className="eyebrow">MUTATION TESTING DEMO</p>
-            <h1 id="page-title">AI 테스트 품질<br />검증 도구</h1>
+            <p className="eyebrow">FULL-STACK TEST QUALITY LAB</p>
+            <h1>테스트 통과를 넘어,<br /><em>잘못된 구현을 거부하는지</em> 확인합니다.</h1>
+            <p className="hero-copy">
+              화면에서 애드마켓 정책 입력을 바꾸면 JavaScript와 FastAPI 결과를 즉시 비교합니다.
+              같은 정책에 StrykerJS와 Mutmut를 적용해 Vitest와 pytest의 결함 판별력을 검증합니다.
+            </p>
           </div>
-          <p className="intro-copy">
-            제품 코드에 작은 오류를 주입하고, AI가 만든 테스트가
-            그 차이를 실제로 발견하는지 확인합니다.
-          </p>
+          <div className="flow-card" aria-label="Mutation Testing 실행 흐름">
+            <div><span>01</span><strong>정상 테스트</strong><small>Vitest · pytest baseline</small></div>
+            <i>→</i>
+            <div><span>02</span><strong>코드 변이</strong><small>StrykerJS · Mutmut</small></div>
+            <i>→</i>
+            <div><span>03</span><strong>결함 탐지</strong><small>Killed / Survived</small></div>
+          </div>
         </section>
 
-        <section className="scenario-section" aria-labelledby="scenario-title">
-          <div className="scenario-section-heading">
-            <span id="scenario-title">검증할 오류 선택</span>
+        <section className="workspace-section">
+          <div className="section-title">
+            <div>
+              <p className="eyebrow">RUNTIME POLICY CONTRACT</p>
+              <h2>같은 입력, 두 런타임의 결과를 비교하세요.</h2>
+            </div>
+            <p>FE 계산은 브라우저에서, BE 계산은 실제 FastAPI 요청으로 수행합니다.</p>
           </div>
-          <div className="scenario-tabs" role="tablist" aria-label="결함 시나리오">
+
+          <div className="policy-tabs" role="tablist" aria-label="AdMarket 정책 선택">
             {SCENARIOS.map((item) => {
-              const Icon = SCENARIO_ICONS[item.key];
+              const Icon = ICONS[item.icon];
               return (
                 <button
                   key={item.key}
@@ -440,222 +557,120 @@ function App() {
                   className={scenarioKey === item.key ? "active" : ""}
                   onClick={() => setScenarioKey(item.key)}
                 >
-                  <Icon size={19} />
-                  <span><small>{item.number}</small><strong>{item.navLabel}</strong></span>
+                  <span>{item.number}</span><Icon size={19} />
+                  <strong>{item.shortTitle}</strong>
                 </button>
               );
             })}
           </div>
-        </section>
 
-        <section className="lab-grid" aria-label="Mutation Testing 실험">
-          <article className="panel order-panel">
-            <div className="panel-heading">
-              <div>
-                <p className="section-index">1 · 오류 재현</p>
-                <h2>{scenario.title}</h2>
+          <div className="runtime-grid">
+            <article className="runtime-card input-card">
+              <div className="card-heading">
+                <div className="scenario-icon"><ScenarioIcon size={23} /></div>
+                <div><span>BUSINESS POLICY</span><h3>{scenario.title}</h3></div>
               </div>
-              <ScenarioIcon size={24} aria-hidden="true" />
-            </div>
-            <p className="rule-copy">{scenario.rule}</p>
-
-            {renderControls()}
-
-            <div className={`scenario-outcome ${outcome.tone}`}>
-              <div className="result-icon" aria-hidden="true">
-                {outcome.tone === "success"
-                  ? <CheckCircle2 size={27} />
-                  : outcome.tone === "error"
-                    ? <TriangleAlert size={27} />
-                    : <CircleAlert size={27} />}
-              </div>
-              <div>
-                <span>정상 코드 판정</span>
-                <strong>{outcome.title}</strong>
-                <p>{outcome.detail}</p>
-              </div>
-            </div>
-
-            <div className="rule-line">
-              <Code2 size={18} aria-hidden="true" />
-              <code>{scenario.original}</code>
-              <span>{outcome.value}</span>
-            </div>
-          </article>
-
-          <article className="panel mutation-panel">
-            <div className="panel-heading">
-              <div>
-                <p className="section-index">2 · 테스트 검증</p>
-                <h2>테스트가 오류를 잡았을까?</h2>
-              </div>
-              <ShieldCheck size={24} aria-hidden="true" />
-            </div>
-
-            <div className="suite-switch" role="group" aria-label="테스트 세트">
-              {Object.entries(SUITES).map(([key, value]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={suiteKey === key ? "active" : ""}
-                  onClick={() => setSuiteKey(key)}
-                >
-                  {value.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="suite-summary">
-              <div>
-                <span>STEP {suite.stage}</span>
-                <strong>{suite.title}</strong>
-              </div>
-              <p>{suite.description}</p>
-              <span className={`report-source ${reportSummary.source}`}>
-                {reportSummary.source === "report" ? "실제 JSON 리포트" : "발표용 예시 데이터"}
-              </span>
-            </div>
-
-            <div className="score-row">
-              <div className="score-value">
-                <span>선택 변이 Mutation score</span>
-                <strong>{reportSummary.score}%</strong>
-                <small>{reportSummary.killed + (reportSummary.timeout ?? 0)}/{reportSummary.valid} 탐지</small>
-              </div>
-              <div className="coverage-value">
-                <span>선택 변이 실행률</span>
-                <strong>{reportSummary.coverage}%</strong>
-                <small>{reportSummary.covered}/{reportSummary.valid} 실행</small>
-              </div>
-              <div className={`mutation-status ${statusMeta.className}`}>
-                {scenarioStatus === "Killed"
-                  ? <CheckCircle2 size={18} />
-                  : scenarioStatus === "Timeout"
-                    ? <TriangleAlert size={18} />
-                  : scenarioStatus === "NoCoverage"
-                    ? <CircleAlert size={18} />
-                    : <XCircle size={18} />}
-                <div><strong>{statusMeta.display}</strong><small>{statusMeta.label}</small></div>
-              </div>
-            </div>
-
-            <div className="report-scope">
-              <dl>
-                <div><dt>발견</dt><dd>{reportSummary.killed + (reportSummary.timeout ?? 0)}</dd></div>
-                <div><dt>놓침</dt><dd>{reportSummary.survived}</dd></div>
-                <div><dt>미실행</dt><dd>{reportSummary.noCoverage}</dd></div>
-              </dl>
-              <div className="scope-note">
-                <strong>발표 범위: 유효 {reportSummary.valid} · 의도적 제외 {reportSummary.ignored}</strong>
-                <span>비즈니스 위험 {reportSummary.businessRisksDetected}/4 탐지</span>
-              </div>
-            </div>
-
-            <div className={`status-explanation ${statusMeta.className}`}>
-              <strong>{scenario.navLabel}</strong><span>{statusMeta.description}</span>
-            </div>
-
-            <div className="test-evidence">
-              <span>{evidenceLabel}</span>
-              {evidenceNames.length > 0
-                ? (
-                  <ul>
-                    {evidenceNames.map((name) => <li key={name}>{name}</li>)}
-                  </ul>
-                )
-                : <p>이 단계에서는 해당 변이를 실행한 테스트 근거가 없습니다.</p>}
-            </div>
-
-            <div className="diff-view" aria-label="코드 변이 비교">
-              <div className="diff-toolbar">
-                <span>{scenario.mutator}</span><span>{scenario.source}</span>
-              </div>
-              <code><span className="diff-remove">- {scenario.original}</span></code>
-              <code><span className="diff-add">+ {scenario.mutated}</span></code>
-            </div>
-
-            {scenario.additionalMutant && (
-              <div className="additional-mutant">
-                <strong>같은 줄의 추가 변이</strong>
-                <code>{scenario.additionalMutant.mutated}</code>
-                <span>{scenario.additionalMutant.explanation}</span>
-              </div>
-            )}
-
-            <div className="test-matrix">
-              <div className="matrix-header">
-                <span>테스트 입력</span><span>정상 결과</span><span>오류 결과</span>
-              </div>
-              {visibleTests.map((testCase) => (
-                <div className="matrix-row" key={`${scenario.key}-${testCase.input}`}>
-                  <span><strong>{testCase.input}</strong><small>{testCase.label}</small></span>
-                  <span className={testCase.normal === "미실행" ? "uncovered" : "pass"}>
-                    {testCase.normal === "미실행" ? <CircleAlert size={17} /> : <CheckCircle2 size={17} />}
-                    {testCase.normal}
-                  </span>
-                  <span className={
-                    testCase.mutation === "발견"
-                      ? "caught"
-                      : testCase.mutation === "미실행"
-                        ? "uncovered"
-                        : testCase.mutation === "동일"
-                          ? "same"
-                        : "missed"
-                  }>
-                    {testCase.mutation === "발견"
-                      ? <CheckCircle2 size={17} />
-                      : testCase.mutation === "미실행"
-                        ? <CircleAlert size={17} />
-                        : testCase.mutation === "동일"
-                          ? <Code2 size={17} />
-                        : <XCircle size={17} />}
-                    {testCase.mutation}
-                  </span>
+              <p className="scenario-description">{scenario.description}</p>
+              <div className="rule-comparison">
+                <div className="rule-box original">
+                  <span>NORMAL RULE</span>
+                  <code>{scenario.rule}</code>
                 </div>
-              ))}
-            </div>
+                <div className="rule-box mutant">
+                  <span>REPRESENTATIVE MUTANT</span>
+                  <code>{scenario.mutantRule}</code>
+                </div>
+              </div>
+              <div className="discriminator-note">
+                <GitCompareArrows size={16} />
+                <div><strong>둘을 구분하는 테스트</strong><span>{scenario.discriminator}</span></div>
+              </div>
+              {renderControls()}
+              <p className="risk-note"><CircleAlert size={16} /> {scenario.risk}</p>
+            </article>
 
-            <div className="command-row">
-              <Terminal size={18} aria-hidden="true" />
-              <code>{command}</code>
-              <CopyCommandButton command={command} />
-              <a
-                className="icon-button"
-                href={`/reports/stryker-${suite.reportName}.html`}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Stryker HTML 보고서 열기"
-                title="Stryker HTML 보고서 열기"
-              >
-                <ExternalLink size={17} />
-              </a>
-            </div>
-          </article>
+            <article className="runtime-card comparison-card">
+              <div className="card-heading">
+                <div className="scenario-icon"><GitCompareArrows size={23} /></div>
+                <div><span>LIVE CONTRACT CHECK</span><h3>Frontend ↔ Backend</h3></div>
+              </div>
+
+              <div className="result-columns">
+                <div className={`runtime-result ${evaluation.value ? "positive" : "negative"}`}>
+                  <span>FRONTEND · JavaScript</span>
+                  <strong>{String(evaluation.value)}</strong>
+                  <p>{evaluation.label}</p>
+                  <small>{evaluation.detail}</small>
+                </div>
+                <div className={`runtime-result backend ${backend.status}`}>
+                  <span>BACKEND · FastAPI</span>
+                  {backend.status === "success" ? (
+                    <>
+                      <strong>{String(backend.value)}</strong>
+                      <p>{backend.value === evaluation.value ? evaluation.label : "프런트와 다른 결과"}</p>
+                      <small>POST {scenario.endpoint}</small>
+                    </>
+                  ) : backend.status === "error" ? (
+                    <>
+                      <XCircle size={30} />
+                      <p>API 연결 실패</p>
+                      <small>{backend.error}</small>
+                    </>
+                  ) : (
+                    <>
+                      <Activity className="spin" size={30} />
+                      <p>정책 평가 요청 중</p>
+                      <small>POST {scenario.endpoint}</small>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className={`agreement ${agreement === null ? "pending" : agreement ? "matched" : "mismatched"}`}>
+                {agreement === null ? <Activity size={19} /> : agreement ? <CheckCircle2 size={19} /> : <XCircle size={19} />}
+                <div>
+                  <strong>{agreement === null ? "비교 대기" : agreement ? "FE/BE 정책 일치" : "FE/BE 정책 불일치"}</strong>
+                  <span>{agreement === false ? "동일 정책의 구현 차이를 확인해야 합니다." : "같은 입력에 같은 boolean 결과를 기대합니다."}</span>
+                </div>
+              </div>
+
+              <div className="request-preview">
+                <span>REQUEST PAYLOAD</span>
+                <code>{JSON.stringify(evaluation.payload)}</code>
+              </div>
+            </article>
+          </div>
         </section>
 
-        <section className="summary-section" aria-labelledby="summary-title">
-          <div>
-            <p className="section-index">3 · 결론</p>
-            <h2 id="summary-title">테스트 통과만으로는 오류 탐지력을 알 수 없습니다.</h2>
-          </div>
-          <div className="summary-results">
+        <section className="mutation-section">
+          <div className="section-title">
             <div>
-              <Monitor size={20} />
-              <span>React · StrykerJS</span>
-              <strong>20 → 40 → 60 → 80 → 100%</strong>
+              <p className="eyebrow">MUTATION EVIDENCE</p>
+              <h2>리포트가 있을 때만 실제 결과입니다.</h2>
             </div>
+            <button className="refresh-button" type="button" onClick={loadReports} disabled={reportsLoading}>
+              <RefreshCw className={reportsLoading ? "spin" : ""} size={16} /> 결과 다시 읽기
+            </button>
+          </div>
+
+          <div className="report-grid">
+            <ReportCard report={reports.stryker} htmlPath="/reports/stryker-admarket.html" />
+            <ReportCard report={reports.mutmut} />
+          </div>
+
+          <div className="gate-explanation">
+            <Gauge size={23} />
             <div>
-              <Server size={20} />
-              <span>Python · Cosmic Ray</span>
-              <strong>0/4 → 1/4 → 2/4 → 3/4 → 4/4</strong>
+              <strong>Quality Gate: 각 도구가 만든 변이 범위에서 Survived 0</strong>
+              <p>Stryker와 Mutmut의 전체 변이 수는 operator와 탐색 범위가 달라 서로 비교하거나 합산하지 않습니다.</p>
             </div>
           </div>
         </section>
       </main>
 
       <footer>
-        <span>AI가 만든 테스트를</span>
-        <strong>실제 코드 오류로 다시 검증합니다.</strong>
+        <span>AdMarket runtime mutation-testing lab</span>
+        <strong>Coverage는 실행 여부를, Mutation은 판별력을 묻습니다.</strong>
       </footer>
     </div>
   );
