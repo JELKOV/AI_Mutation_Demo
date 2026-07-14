@@ -27,7 +27,7 @@ cd /c/Users/tvcf_project/AI_Mutation_Demo
 |---|---|---|
 | `./scripts/setup.sh` | 최초 실행 또는 의존성 변경 후 | FE·BE·WSL 환경 준비 완료 |
 | `./scripts/test.sh` | 코드 변경 후 | Vitest·ESLint·Vite build·pytest·Ruff 전부 통과 |
-| `./scripts/generate-reports.sh` | 테스트 또는 정책 변경 후 | StrykerJS·Mutmut 리포트 생성 및 검증 통과 |
+| `./scripts/generate-reports.sh` | 테스트 또는 정책 변경 후 | 품질 게이트와 실제 Survived 실습 리포트 생성 및 검증 통과 |
 | `./scripts/start.sh --require-reports` | 발표 시작 | 실제 리포트 검증 후 FastAPI와 React 실행 |
 | `./scripts/start.sh` | 리포트 없이 화면 개발만 할 때 | FastAPI와 React 실행, 리포트 누락은 화면에 표시 |
 | `./scripts/run-mutmut-wsl.sh` | BE Mutation만 다시 실행할 때 | WSL에서 Mutmut 통계 JSON 생성 |
@@ -100,7 +100,9 @@ baseline이 실패하면 Mutation 결과를 해석하지 않는다.
 
 ```text
 npm run mutation
-  → StrykerJS JSON·HTML 생성
+  → StrykerJS 품질 게이트 JSON·HTML 생성
+  → npm run mutation:weak
+  → 대표 사례 8개만 사용한 실제 Survived JSON·HTML 생성
   → WSL pytest baseline
   → Mutmut 실행
   → Mutmut 결과·CI 통계 생성
@@ -113,15 +115,17 @@ FE 내부 명령:
 ```bash
 cd frontend
 npm run mutation
+npm run mutation:weak
 ```
 
 `package.json`에서 다음 명령으로 연결된다.
 
 ```bash
 stryker run stryker.config.mjs
+stryker run stryker.weak.config.mjs
 ```
 
-[StrykerJS 공식 사용법](https://stryker-mutator.io/docs/stryker-js/usage/)에서 `run`은 Mutation 실행 명령이고, 설정 파일로 변이 대상·테스트·reporter·품질 기준을 제한한다.
+[StrykerJS 공식 사용법](https://stryker-mutator.io/docs/stryker-js/usage/)에서 `run`은 Mutation 실행 명령이고, 설정 파일로 변이 대상·테스트·reporter·품질 기준을 제한한다. 기본 설정은 전체 테스트로 `Survived 0`을 요구하고, weak 설정은 같은 production 정책에 `representativeMutants.test.js`만 적용해 `18 Killed / 3 Survived`를 의도적으로 재현한다.
 
 BE의 WSL 내부 명령:
 
@@ -250,7 +254,8 @@ Ctrl+C
 |---|---|---|
 | 정상 FE와 정상 BE | 런타임 판정 일치 | 런타임 판정 불일치 |
 | 정상 구현과 대표 mutant | 같은 결과·결함 구분 불가 | 다른 결과·결함 구분 가능 |
-| 실제 Mutation 도구 | `Killed` | `Survived` |
+| 실제 품질 게이트 | `Killed 21/21`, `9/9` | `Survived 0` |
+| 별도 weak 실제 실행 | `Killed 18` | `Survived 3` · 누락 테스트 보강 필요 |
 | 리포트 출처 | `actual` | `missing` 또는 `error` |
 
-대표 mutant 화면은 교육용 시뮬레이션이다. 실제 `Killed`와 `Survived`는 StrykerJS와 Mutmut가 생성한 actual JSON 리포트에서만 판정한다.
+대표 mutant 화면은 교육용 시뮬레이션이다. 실제 `Killed`와 `Survived`는 도구가 생성한 JSON에서만 판정한다. weak 리포트는 실제 Stryker 실행이지만 의도적으로 테스트를 제한했으므로 품질 게이트와 합산하지 않는다.

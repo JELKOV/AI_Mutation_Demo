@@ -13,6 +13,9 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_STRYKER_REPORT = (
     ROOT_DIR / "frontend" / "public" / "reports" / "stryker-admarket.json"
 )
+DEFAULT_STRYKER_WEAK_REPORT = (
+    ROOT_DIR / "frontend" / "public" / "reports" / "stryker-admarket-weak.json"
+)
 DEFAULT_MUTMUT_REPORT = (
     ROOT_DIR / "frontend" / "public" / "reports" / "mutmut-admarket.json"
 )
@@ -43,7 +46,7 @@ def _require_count(value: Any, field: str) -> int:
     return value
 
 
-def validate_stryker(path: Path) -> Counter[str]:
+def _read_stryker_mutants(path: Path, report_name: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     report = _require_mapping(_read_json(path), "StrykerJS report")
     files = _require_mapping(report.get("files"), "StrykerJS report.files")
 
@@ -59,14 +62,25 @@ def validate_stryker(path: Path) -> Counter[str]:
             )
 
     if not mutants:
-        raise ReportError("StrykerJS report contains no mutants")
+        raise ReportError(f"{report_name} contains no mutants")
 
+    return report, mutants
+
+
+def _count_stryker_statuses(mutants: list[dict[str, Any]]) -> Counter[str]:
     statuses: Counter[str] = Counter()
     for mutant in mutants:
         status = mutant.get("status")
         if not isinstance(status, str) or not status:
             raise ReportError("Every StrykerJS mutant must have a non-empty status")
         statuses[status] += 1
+
+    return statuses
+
+
+def validate_stryker(path: Path) -> Counter[str]:
+    _, mutants = _read_stryker_mutants(path, "StrykerJS quality report")
+    statuses = _count_stryker_statuses(mutants)
 
     if statuses["Killed"] < 1:
         raise ReportError("StrykerJS report contains no killed mutants")
@@ -79,6 +93,45 @@ def validate_stryker(path: Path) -> Counter[str]:
     if unresolved:
         details = ", ".join(f"{status}={count}" for status, count in sorted(unresolved.items()))
         raise ReportError(f"StrykerJS report has unresolved mutants: {details}")
+
+    return statuses
+
+
+def validate_stryker_weak(path: Path) -> Counter[str]:
+    report, mutants = _read_stryker_mutants(path, "StrykerJS weak-suite report")
+    statuses = _count_stryker_statuses(mutants)
+
+    config = _require_mapping(report.get("config"), "StrykerJS weak-suite report.config")
+    if config.get("testFiles") != ["tests/representativeMutants.test.js"]:
+        raise ReportError(
+            "StrykerJS weak-suite report must use only representativeMutants.test.js"
+        )
+
+    if statuses["Killed"] < 1 or statuses["Survived"] < 1:
+        raise ReportError(
+            "StrykerJS weak-suite report must contain both Killed and Survived mutants"
+        )
+
+    unexpected = {
+        status: count
+        for status, count in statuses.items()
+        if status not in {"Killed", "Survived", "Ignored"} and count > 0
+    }
+    if unexpected:
+        details = ", ".join(
+            f"{status}={count}" for status, count in sorted(unexpected.items())
+        )
+        raise ReportError(f"StrykerJS weak-suite report has unexpected statuses: {details}")
+
+    survivor_replacements = Counter(
+        mutant.get("replacement")
+        for mutant in mutants
+        if mutant.get("status") == "Survived"
+    )
+    if survivor_replacements != Counter({"true": 2, "false": 1}):
+        raise ReportError(
+            "StrykerJS weak-suite survivors changed; expected two 'true' and one 'false'"
+        )
 
     return statuses
 
@@ -121,6 +174,11 @@ def build_parser() -> argparse.ArgumentParser:
         description="Validate the StrykerJS and Mutmut reports consumed by the AdMarket UI."
     )
     parser.add_argument("--stryker", type=Path, default=DEFAULT_STRYKER_REPORT)
+    parser.add_argument(
+        "--stryker-weak",
+        type=Path,
+        default=DEFAULT_STRYKER_WEAK_REPORT,
+    )
     parser.add_argument("--mutmut", type=Path, default=DEFAULT_MUTMUT_REPORT)
     parser.add_argument(
         "--allow-missing",
@@ -132,7 +190,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
-    missing = [path for path in (args.stryker, args.mutmut) if not path.is_file()]
+    missing = [
+        path
+        for path in (args.stryker, args.stryker_weak, args.mutmut)
+        if not path.is_file()
+    ]
     if missing and args.allow_missing:
         for path in missing:
             print(f"[REVIEW] Missing report: {path}")
@@ -145,6 +207,15 @@ def main() -> int:
         stryker = validate_stryker(args.stryker)
         status_text = ", ".join(f"{key}={value}" for key, value in sorted(stryker.items()))
         print(f"[PASS] StrykerJS actual report: {status_text}")
+    except ReportError as error:
+        failures.append(str(error))
+
+    try:
+        stryker_weak = validate_stryker_weak(args.stryker_weak)
+        status_text = ", ".join(
+            f"{key}={value}" for key, value in sorted(stryker_weak.items())
+        )
+        print(f"[PASS] StrykerJS intentional weak-suite report: {status_text}")
     except ReportError as error:
         failures.append(str(error))
 
@@ -162,7 +233,7 @@ def main() -> int:
             print(f"[FAIL] {failure}")
         return 1
 
-    print("[PASS] Both browser-facing reports are valid actual evidence.")
+    print("[PASS] Quality-gate reports and intentional weak-suite evidence are valid.")
     return 0
 
 

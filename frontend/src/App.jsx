@@ -46,6 +46,26 @@ const ACTIVE_STRYKER_STATUSES = new Set([
   "Timeout",
   "RuntimeError",
 ]);
+const WEAK_SUITE_GAPS = [
+  {
+    policy: "입찰 참여",
+    survivor: "return true",
+    omitted: "daysRemaining = -1 → false",
+    risk: "마감 이후에도 입찰을 허용하는 오류를 놓칩니다.",
+  },
+  {
+    policy: "회사 관리",
+    survivor: "return true",
+    omitted: "Master = false, Admin = false → false",
+    risk: "권한이 없는 사용자도 관리 가능하다고 판단합니다.",
+  },
+  {
+    policy: "계약 확정",
+    survivor: "return false",
+    omitted: "요청자 = true, 파트너 = true → true",
+    risk: "모두 동의해도 계약을 확정하지 못하는 오류를 놓칩니다.",
+  },
+];
 
 const parseBudget = (rawValue) => {
   const value = rawValue.trim().toLowerCase();
@@ -94,6 +114,31 @@ const summarizeStryker = (report) => {
   };
 };
 
+const summarizeStrykerWeak = (report) => {
+  const summary = summarizeStryker(report);
+  const mutants = Object.values(report?.files ?? {})
+    .flatMap((file) => file.mutants ?? []);
+  const survivors = mutants
+    .filter((mutant) => mutant.status === "Survived")
+    .map((mutant) => ({
+      id: mutant.id,
+      line: mutant.location?.start?.line,
+      mutator: mutant.mutatorName,
+      replacement: mutant.replacement,
+    }));
+
+  if (survivors.length === 0) {
+    throw new Error("The intentional weak suite contains no Survived mutants.");
+  }
+
+  return {
+    ...summary,
+    tool: "StrykerJS Weak Suite",
+    runner: "Vitest · 대표 사례 8개",
+    survivors,
+  };
+};
+
 const summarizeMutmut = (report) => {
   const stats = report?.stats ?? report;
   const total = Number(stats?.total);
@@ -119,7 +164,14 @@ const summarizeMutmut = (report) => {
   };
 };
 
-const loadJsonReport = async (url, summarize, tool, runner) => {
+const loadJsonReport = async (
+  url,
+  summarize,
+  tool,
+  runner,
+  actualSource = "actual",
+  actualSourceLabel = "ACTUAL REPORT",
+) => {
   try {
     const response = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
     if (response.status === 404) {
@@ -135,8 +187,8 @@ const loadJsonReport = async (url, summarize, tool, runner) => {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return {
       ...summarize(await response.json()),
-      source: "actual",
-      sourceLabel: "ACTUAL REPORT",
+      source: actualSource,
+      sourceLabel: actualSourceLabel,
       path: url,
     };
   } catch (error) {
@@ -248,6 +300,63 @@ function ReportCard({ report, htmlPath }) {
   );
 }
 
+function SurvivedLabCard({ report }) {
+  const actual = report.source === "lab";
+  return (
+    <article className={`survived-report-card ${report.source}`}>
+      <div className="report-card-head">
+        <div className="tool-mark"><CircleAlert size={20} /></div>
+        <div>
+          <span>{report.runner}</span>
+          <h3>{report.tool}</h3>
+        </div>
+        <span className={`source-badge ${report.source}`}>{report.sourceLabel}</span>
+      </div>
+
+      {actual ? (
+        <>
+          <div className="survived-score">
+            <div><strong>{report.survived}</strong><span>Survived</span></div>
+            <div><strong>{report.killed}</strong><span>Killed</span></div>
+            <div><strong>{report.score}%</strong><span>weak score</span></div>
+          </div>
+          <ul className="actual-survivors">
+            {report.survivors.map((survivor) => (
+              <li key={survivor.id}>
+                <span>line {survivor.line} · {survivor.mutator}</span>
+                <code>{survivor.replacement}</code>
+              </li>
+            ))}
+          </ul>
+          <a
+            className="text-link"
+            href="/reports/stryker-admarket-weak.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <FileJson2 size={14} /> 약한 테스트 HTML 상세 보기
+          </a>
+        </>
+      ) : (
+        <div className="report-missing">
+          <CircleAlert size={20} />
+          <div>
+            <strong>
+              {report.source === "loading"
+                ? "Survived 실습 리포트를 읽는 중입니다."
+                : report.source === "missing"
+                  ? "Survived 실습 리포트가 없습니다."
+                  : "Survived 실습 리포트를 검증할 수 없습니다."}
+            </strong>
+            <p>{report.source === "loading" ? "잠시만 기다려 주세요." : report.error}</p>
+            <code>{report.path}</code>
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function RepresentativeCaseCard({ kind, definition, comparison, active, onApply }) {
   const different = kind === "different";
   return (
@@ -296,6 +405,13 @@ function App() {
       source: "loading",
       sourceLabel: "LOADING",
       path: "/reports/stryker-admarket.json",
+    },
+    strykerWeak: {
+      tool: "StrykerJS Weak Suite",
+      runner: "Vitest · 대표 사례 8개",
+      source: "loading",
+      sourceLabel: "LOADING",
+      path: "/reports/stryker-admarket-weak.json",
     },
     mutmut: {
       tool: "Mutmut",
@@ -412,12 +528,20 @@ function App() {
 
   const loadReports = useCallback(async () => {
     setReportsLoading(true);
-    const [stryker, mutmut] = await Promise.all([
+    const [stryker, strykerWeak, mutmut] = await Promise.all([
       loadJsonReport(
         "/reports/stryker-admarket.json",
         summarizeStryker,
         "StrykerJS",
         "Vitest",
+      ),
+      loadJsonReport(
+        "/reports/stryker-admarket-weak.json",
+        summarizeStrykerWeak,
+        "StrykerJS Weak Suite",
+        "Vitest · 대표 사례 8개",
+        "lab",
+        "ACTUAL WEAK RUN",
       ),
       loadJsonReport(
         "/reports/mutmut-admarket.json",
@@ -426,7 +550,7 @@ function App() {
         "pytest",
       ),
     ]);
-    setReports({ stryker, mutmut });
+    setReports({ stryker, strykerWeak, mutmut });
     setReportsLoading(false);
   }, []);
 
@@ -775,6 +899,33 @@ function App() {
               <strong>Quality Gate: 각 도구가 만든 변이 범위에서 Survived 0</strong>
               <p>Stryker와 Mutmut의 전체 변이 수는 operator와 탐색 범위가 달라 서로 비교하거나 합산하지 않습니다.</p>
             </div>
+          </div>
+
+          <div className="survived-lab">
+            <div className="survived-lab-heading">
+              <div>
+                <p className="eyebrow">INTENTIONAL WEAK SUITE</p>
+                <h3>문제 사례: 입력 분기가 빠지면 실제 mutant가 살아남습니다.</h3>
+              </div>
+              <span>별도 실제 실행 · QUALITY GATE 제외</span>
+            </div>
+
+            <div className="survived-lab-grid">
+              <div className="weak-gap-list">
+                {WEAK_SUITE_GAPS.map((gap) => (
+                  <article key={gap.policy}>
+                    <div><strong>{gap.policy}</strong><code>{gap.survivor}</code></div>
+                    <p><span>누락 테스트</span>{gap.omitted}</p>
+                    <small>{gap.risk}</small>
+                  </article>
+                ))}
+              </div>
+              <SurvivedLabCard report={reports.strykerWeak} />
+            </div>
+
+            <p className="weak-suite-note">
+              위 21/21 품질 리포트와 합산하지 않습니다. 동일한 production 정책에 대표 사례 8개만 적용한 별도 Stryker 실행이며, 빠진 거부·허용 분기는 전체 테스트에 포함되어 있어 세 변이 모두 Killed됩니다.
+            </p>
           </div>
         </section>
       </main>

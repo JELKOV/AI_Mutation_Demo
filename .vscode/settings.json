@@ -1,0 +1,93 @@
+{
+  "terminal.integrated.defaultProfile.windows": "Git Bash",
+  "terminal.integrated.automationProfile.windows": {
+    "path": "C:\\Program Files\\Git\\bin\\bash.exe"
+  },
+  "terminal.integrated.cwd": "${workspaceFolder}",
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "files.exclude": {
+    "**/.venv": true,
+    "**/__pycache__": true,
+    "backend/mutants": true,
+    "frontend/node_modules": true,
+    "frontend/dist": true,
+    "frontend/.stryker-tmp": true
+  },
+  "search.exclude": {
+    "**/.venv/**": true,
+    "**/__pycache__/**": true,
+    "backend/mutants/**": true,
+    "frontend/node_modules/**": true,
+    "frontend/dist/**": true,
+    "frontend/.stryker-tmp/**": true
+  },
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/backend/.venv/**": true,
+    "**/backend/mutants/**": true,
+    "**/frontend/node_modules/**": true,
+    "**/frontend/dist/**": true,
+    "**/frontend/.stryker-tmp/**": true
+  },
+  "problems.defaultViewMode": "tree",
+  "problems.sortOrder": "severity",
+  "problems.showCurrentInStatus": true,
+  "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/Scripts/python.exe",
+  "python.analysis.include": [
+    "backend/app",
+    "backend/tests",
+    "scripts"
+  ],
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/backend"
+  ],
+  "python.analysis.exclude": [
+    "**/.git/**",
+    "**/.venv/**",
+    "**/__pycache__/**",
+    "backend/mutants/**",
+    "frontend/node_modules/**",
+    "frontend/dist/**",
+    "frontend/.stryker-tmp/**"
+  ],
+  "python.analysis.ignore": [
+    "backend/mutants/**"
+  ],
+  "python.analysis.diagnosticMode": "workspace",
+  "python.analysis.typeCheckingMode": "basic",
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  "python.testing.cwd": "${workspaceFolder}/backend",
+  "python.testing.pytestArgs": [
+    "tests"
+  ],
+  "python-envs.workspaceSearchPaths": [
+    "./backend/.venv"
+  ],
+  "ruff.nativeServer": "on",
+  "ruff.path": [
+    "${workspaceFolder}/backend/.venv/Scripts/ruff.exe"
+  ],
+  "ruff.configuration": "${workspaceFolder}/backend/pyproject.toml",
+  "ruff.configurationPreference": "filesystemFirst",
+  "ruff.exclude": [
+    "backend/mutants/**",
+    "backend/.venv/**"
+  ],
+  "eslint.workingDirectories": [
+    "./frontend"
+  ],
+  "eslint.validate": [
+    "javascript",
+    "javascriptreact"
+  ],
+  "[javascript][javascriptreact]": {
+    "editor.codeActionsOnSave": {
+      "source.fixAll.eslint": "explicit"
+    }
+  },
+  "vitest.rootConfig": "frontend/vite.config.js"
+}

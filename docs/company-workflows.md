@@ -19,6 +19,8 @@ AdMarket의 React와 FastAPI가 같은 API 기대 결과를 유지하면서도 �
 | Mutation 도구 | StrykerJS | Mutmut | 미탐지 결과 판단 기준 |
 | 리포트 | `stryker-admarket.json` | `mutmut-admarket.json` | actual 여부와 실행 범위 |
 
+`stryker-admarket-weak.json`은 FE 품질 리포트가 아니라, 대표 사례만 선택했을 때 발생하는 실제 `Survived`를 설명하는 별도 실습 리포트다.
+
 FE와 BE의 mutant 수와 점수를 더하거나 평균내지 않는다. 공통으로 확인할 것은 같은 입력에 대한 기대 결과와 남은 위험이다.
 
 ## 런타임 데이터 흐름
@@ -59,9 +61,10 @@ npm test
 npm run lint
 npm run build
 npm run mutation
+npm run mutation:weak
 ```
 
-StrykerJS는 빠르고 결정적인 정책·util·mapper를 우선 대상으로 한다. 브라우저 통합과 실제 사용자 흐름은 별도 E2E 계층의 책임으로 유지한다.
+`npm run mutation`은 전체 품질 게이트이고 `npm run mutation:weak`은 테스트 누락 교육용 실행이다. StrykerJS는 빠르고 결정적인 정책·util·mapper를 우선 대상으로 한다. 브라우저 통합과 실제 사용자 흐름은 별도 E2E 계층의 책임으로 유지한다.
 
 ## 백엔드 작업 흐름
 

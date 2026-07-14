@@ -10,7 +10,7 @@
 - FastAPI의 같은 네 정책과 관련 pytest
 - StrykerJS가 생성하는 FE Mutation Testing Elements JSON/HTML
 - Mutmut가 생성하는 BE CI 통계 JSON
-- 브라우저가 읽는 두 리포트의 구조와 출처 상태
+- 브라우저가 읽는 두 품질 리포트와 별도 weak 리포트의 구조와 출처 상태
 
 ## 일반 테스트 baseline
 
@@ -41,6 +41,7 @@ baseline 실패 상태에서는 Mutation score를 해석하지 않는다.
 | 도구 | 원본 결과 | 브라우저 경로 |
 |---|---|---|
 | StrykerJS | `frontend/public/reports/stryker-admarket.json` 및 HTML | 동일 경로 |
+| StrykerJS weak suite | `frontend/public/reports/stryker-admarket-weak.json` 및 HTML | 동일 경로 |
 | Mutmut | `backend/mutants/mutmut-cicd-stats.json` | `frontend/public/reports/mutmut-admarket.json` |
 
 Mutmut 통계는 복사하되 `backend/mutants/` 캐시를 삭제하지 않는다. 증분 실행 결과와 개발자 검토 흐름을 유지하기 위해서다.
@@ -48,7 +49,7 @@ Mutmut 통계는 복사하되 `backend/mutants/` 캐시를 삭제하지 않는�
 ## 검증 계약
 
 ```bash
-uv run --project backend python scripts/verify_reports.py
+(cd backend && uv run --locked --extra dev python ../scripts/verify_reports.py)
 ```
 
 검증기는 다음을 확인한다.
@@ -59,6 +60,14 @@ uv run --project backend python scripts/verify_reports.py
 - `files.*.mutants`에 유효한 mutant가 하나 이상 있다.
 - `Survived`, `NoCoverage`, `Timeout`, 실행 오류, 미완료 상태가 없다.
 - 상태별 수치를 출력한다.
+
+### StrykerJS weak suite
+
+- 같은 production 정책 파일을 대상으로 한다.
+- `representativeMutants.test.js`만 선택한 별도 실제 실행이어야 한다.
+- `Killed`와 `Survived`가 모두 하나 이상 있어야 한다.
+- 현재 계약인 `18 Killed / 3 Survived`와 survivor의 `true`, `true`, `false` 상수 반환을 확인한다.
+- 이 결과는 테스트 누락 설명용이며 품질 게이트 점수와 합산하지 않는다.
 
 ### Mutmut
 
@@ -73,11 +82,12 @@ raw mutant 총수는 도구 간 공통 분모가 아니다. 검증기는 두 수
 
 | 상태 | 의미 | 품질 판단 가능 여부 |
 |---|---|---|
-| `actual` | 실제 JSON을 정상적으로 읽음 | 가능 |
+| `actual` | 품질 게이트 JSON을 정상적으로 읽음 | 가능 |
+| `lab` | 별도 weak JSON을 정상적으로 읽음 | 문제 사례 설명만 가능 |
 | `missing` | 리포트 없음 | 불가 |
 | `error` | JSON 파싱 또는 계약 검증 실패 | 불가 |
 
-발표와 PR 증거에는 actual만 사용한다. missing과 error에서는 점수를 표시하거나 품질 근거로 사용하지 않는다.
+발표와 PR 품질 증거에는 actual만 사용한다. lab은 실제 실행 결과지만 의도적으로 제한한 테스트이므로 문제 사례 설명에만 사용한다. missing과 error에서는 점수를 표시하거나 품질 근거로 사용하지 않는다.
 
 ## 실행 범위 원칙
 
@@ -106,9 +116,9 @@ Survived 또는 미실행 결과는 다음 중 하나로 분류한다.
 2. FE와 BE 일반 테스트를 각각 수정한다.
 3. 양쪽 baseline을 통과시킨다.
 4. Mutation 대상을 변경 production 파일로 제한한다.
-5. 두 리포트를 다시 생성한다.
+5. 두 품질 리포트와 weak 실습 리포트를 다시 생성한다.
 6. 검증기를 통과시킨다.
-7. UI에서 두 카드가 actual인지 확인한다.
+7. UI에서 두 품질 카드가 actual이고 weak 카드가 lab인지 확인한다.
 8. PR에 범위와 미탐지 결과 판단을 기록한다.
 
 ## 중단 조건

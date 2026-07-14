@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "mutation": "stryker run stryker.config.mjs",
-    "mutation:ci": "stryker run stryker.config.mjs"
+    "mutation:ci": "stryker run stryker.config.mjs",
+    "mutation:weak": "stryker run stryker.weak.config.mjs"
   },
   "dependencies": {
     "lucide-react": "1.24.0",

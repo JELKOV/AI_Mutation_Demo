@@ -65,10 +65,11 @@ BE FastAPI:    days_remaining >= 0 → true
 ### 2. Mutation 리포트를 만들 때
 
 ```text
-Vitest baseline → StrykerJS → FE 리포트
-pytest baseline → Mutmut(WSL) → BE 리포트
-                         ↓
-             React 공개 리포트 경로로 복사
+Vitest 전체 26개 → StrykerJS → FE 품질 게이트 리포트
+대표 사례 8개만 → StrykerJS → 실제 Survived 실습 리포트
+pytest baseline → Mutmut(WSL) → BE 품질 게이트 리포트
+                              ↓
+                  React 공개 리포트 경로로 복사
 ```
 
 Mutation 도구는 화면 입력마다 실행되지 않는다. 발표 전에 리포트를 생성하고, 화면은 생성된 JSON을 읽어서 보여 준다.
@@ -80,8 +81,9 @@ Mutation 도구는 화면 입력마다 실행되지 않는다. 발표 전에 리
 3. 정상 구현과 mutant가 다른 결과를 내는 사례
 4. 정상 FE와 정상 BE의 API 계약 일치 여부
 5. StrykerJS와 Mutmut의 실제 리포트
+6. 대표 사례만 사용해 실제 `Survived 3`이 발생한 취약 테스트 리포트
 
-대표 mutant 비교는 발표용 시뮬레이션이고, 실제 `Killed`와 `Survived`는 JSON 리포트에서만 판정한다.
+대표 mutant 비교는 발표용 시뮬레이션이고, 실제 `Killed`와 `Survived`는 JSON 리포트에서만 판정한다. 취약 테스트 리포트는 동일한 production 파일을 별도로 실행한 실제 결과지만 품질 게이트에는 합산하지 않는다.
 
 리포트 상태가 `ACTUAL REPORT`일 때만 결과를 해석한다. `REPORT MISSING` 또는 `REPORT ERROR`에서는 점수를 표시하지 않는다.
 
@@ -91,7 +93,7 @@ Mutation 도구는 화면 입력마다 실행되지 않는다. 발표 전에 리
 |---|---|
 | `./scripts/setup.sh` | FE·BE·WSL Mutmut 환경 준비 |
 | `./scripts/test.sh` | Vitest, ESLint, Vite build, pytest, Ruff 실행 |
-| `./scripts/generate-reports.sh` | StrykerJS와 Mutmut 실행 및 리포트 검증 |
+| `./scripts/generate-reports.sh` | StrykerJS 품질·취약 테스트와 Mutmut 실행 및 리포트 검증 |
 | `./scripts/start.sh --require-reports` | FastAPI와 React를 함께 실행 |
 
 내부 명령, 공식 문서, 올바른·잘못된 실행 사례는 [Git Bash 스크립트 명령 가이드](./docs/testing/script-commands.md)에 정리되어 있다.
@@ -103,9 +105,10 @@ Vitest        26 passed
 pytest        38 passed
 StrykerJS     21/21 killed
 Mutmut         9/9 killed
+Stryker weak  18 killed / 3 survived
 ```
 
-StrykerJS와 Mutmut의 mutant 수는 언어와 변이 방식이 다르므로 서로 비교하거나 합산하지 않는다. 각 도구의 실행 범위에서 `Survived 0`인지 확인한다.
+StrykerJS와 Mutmut의 품질 게이트 mutant 수는 언어와 변이 방식이 다르므로 서로 비교하거나 합산하지 않는다. `Stryker weak`은 대표 사례 8개만 골라 테스트 누락을 재현한 별도 교육 실행이다.
 
 ## 주요 파일
 
@@ -116,6 +119,7 @@ frontend/src/demo/representativeMutants.js  발표용 대표 mutant 비교
 frontend/tests/admarketPolicy.test.js    Vitest
 frontend/tests/representativeMutants.test.js  같은·다른 결과 사례 검증
 frontend/stryker.config.mjs              StrykerJS 설정
+frontend/stryker.weak.config.mjs         실제 Survived 재현용 별도 설정
 
 backend/app/main.py                      FastAPI
 backend/app/core/admarket_policy.py      BE 정책

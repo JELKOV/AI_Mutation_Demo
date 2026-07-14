@@ -56,9 +56,10 @@ stop_process_tree() {
 }
 
 STRYKER_REPORT="$ROOT_DIR/frontend/public/reports/stryker-admarket.json"
+STRYKER_WEAK_REPORT="$ROOT_DIR/frontend/public/reports/stryker-admarket-weak.json"
 MUTMUT_REPORT="$ROOT_DIR/frontend/public/reports/mutmut-admarket.json"
 
-if [[ -f "$STRYKER_REPORT" && -f "$MUTMUT_REPORT" ]]; then
+if [[ -f "$STRYKER_REPORT" && -f "$STRYKER_WEAK_REPORT" && -f "$MUTMUT_REPORT" ]]; then
   echo "[CHECK] Validating presentation reports"
   (
     cd "$ROOT_DIR/backend"
@@ -67,6 +68,7 @@ if [[ -f "$STRYKER_REPORT" && -f "$MUTMUT_REPORT" ]]; then
 elif ((REQUIRE_REPORTS == 1)); then
   echo "[FAIL] Actual reports are required but one or more files are missing." >&2
   [[ -f "$STRYKER_REPORT" ]] || echo "[FAIL] Missing: $STRYKER_REPORT" >&2
+  [[ -f "$STRYKER_WEAK_REPORT" ]] || echo "[FAIL] Missing: $STRYKER_WEAK_REPORT" >&2
   [[ -f "$MUTMUT_REPORT" ]] || echo "[FAIL] Missing: $MUTMUT_REPORT" >&2
   echo "[NEXT] Run ./scripts/generate-reports.sh" >&2
   exit 1
